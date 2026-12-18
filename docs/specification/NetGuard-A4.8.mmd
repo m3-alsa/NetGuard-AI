@@ -1,0 +1,411 @@
+erDiagram
+    User {
+        uuid id PK
+        text login UK
+        text password_hash
+        text role
+        boolean active
+        text session_digest "optional"
+        timestamptz session_expiry "optional"
+    }
+    Client {
+        uuid id PK
+        text name
+        text reference UK
+    }
+    Engagement {
+        uuid id PK
+        uuid client_id FK
+        uuid dictionary_version_id FK
+        uuid manager_id FK
+        text code UK
+        text state
+        timestamptz approved_at "optional"
+        timestamptz closed_at "optional"
+    }
+    Assignment {
+        uuid id PK
+        uuid engagement_id FK
+        uuid user_id FK
+        text role
+        timestamptz start_at
+        timestamptz end_at "optional"
+        text reason "optional"
+    }
+    Scope {
+        uuid id PK
+        uuid engagement_id FK, UK
+        uuid approver_id FK
+        timestamptz approved_at
+    }
+    ScopeEntry {
+        uuid id PK
+        uuid scope_id FK
+        text kind
+        text value
+    }
+    AuditEvent {
+        uuid id PK
+        uuid user_id FK "optional"
+        uuid engagement_id FK "optional"
+        text actor_kind
+        text event_type
+        timestamptz occurred_at
+        json details
+    }
+    Tool {
+        uuid id PK
+        text name UK
+        boolean enabled
+    }
+    ScanProfile {
+        uuid id PK
+        uuid tool_id FK
+        text name
+        boolean enabled
+    }
+    ProfileVersion {
+        uuid id PK
+        uuid scan_profile_id FK
+        integer revision
+        timestamptz published_at
+    }
+    Task {
+        uuid id PK
+        uuid engagement_id FK
+        uuid creator_id FK
+        integer number
+        text title
+        text description "optional"
+        text state
+    }
+    Operation {
+        uuid id PK
+        uuid task_id FK
+        uuid profile_version_id FK
+        integer position
+        text state
+    }
+    Attempt {
+        uuid id PK
+        uuid operation_id FK
+        uuid initiator_id FK
+        integer number
+        timestamptz started_at
+        timestamptz ended_at "optional"
+        text outcome "optional"
+        text error "optional"
+        text reason "optional"
+        text note "optional"
+    }
+    Evidence {
+        uuid id PK
+        uuid attempt_id FK
+        uuid engagement_id FK
+        text serial
+        text filename
+        text digest "optional"
+        text raw_state
+        text copy_state
+    }
+    ProcessingRun {
+        uuid id PK
+        uuid evidence_id FK
+        uuid dictionary_version_id FK
+        text state
+        timestamptz started_at
+        timestamptz ended_at "optional"
+        json preview "optional"
+        uuid approver_id FK "optional"
+        timestamptz applied_at "optional"
+    }
+    ProcessingIssue {
+        uuid id PK
+        uuid processing_run_id FK
+        text location
+        text reason
+        timestamptz resolved_at "optional"
+    }
+    Observation {
+        uuid id PK
+        uuid processing_run_id FK
+        text stable_key
+        text location
+        json payload
+        uuid asset_id FK "optional"
+        uuid service_id FK "optional"
+    }
+    Asset {
+        uuid id PK
+        uuid engagement_id FK
+        text label
+        text importance
+        text reason "optional"
+        uuid assessor_id FK "optional"
+    }
+    Service {
+        uuid id PK
+        uuid asset_id FK
+        integer port
+        text transport
+        text name "optional"
+        text version "optional"
+    }
+    Finding {
+        uuid id PK
+        uuid asset_id FK
+        uuid service_id FK "optional"
+        uuid definition_id FK
+        text identity_key
+        text severity "optional"
+        text status
+    }
+    FindingObservation {
+        uuid id PK
+        uuid finding_id FK
+        uuid observation_id FK
+    }
+    FieldSource {
+        uuid id PK
+        uuid observation_id FK
+        uuid finding_id FK "optional"
+        uuid asset_id FK "optional"
+        uuid service_id FK "optional"
+        text field_name
+        text value
+        text quality
+        text comparison_key
+    }
+    Resolution {
+        uuid id PK
+        uuid engagement_id FK
+        text subject_key
+        text status
+        uuid decider_id FK "optional"
+        text reason "optional"
+        uuid previous_id FK "optional"
+    }
+    Alternative {
+        uuid id PK
+        uuid resolution_id FK
+        uuid field_source_id FK
+        boolean selected
+    }
+    KnowledgeRecord {
+        uuid id PK
+        text source
+        text external_key
+        timestamptz imported_at
+        json payload
+    }
+    VulnerabilityMatch {
+        uuid id PK
+        uuid finding_id FK
+        uuid knowledge_record_id FK
+        text status
+        text rationale
+        text missing "optional"
+        json matched_values
+    }
+    DictionaryVersion {
+        uuid id PK
+        integer revision UK
+        text state
+        uuid editor_id FK
+        timestamptz published_at "optional"
+    }
+    DictionaryEntry {
+        uuid id PK
+        uuid dictionary_version_id FK
+        uuid definition_id FK "optional"
+        text source_key
+        json mapping
+    }
+    Suggestion {
+        uuid id PK
+        uuid dictionary_version_id FK
+        text normalized_key
+        json evidence_refs
+        text state
+    }
+    Definition {
+        uuid id PK
+        text code UK
+        text kind
+        text title
+    }
+    PriorityDecision {
+        uuid id PK
+        uuid finding_id FK
+        uuid draft_finding_id FK "optional"
+        uuid reviewer_id FK "optional"
+        text origin
+        text severity "optional"
+        text priority "optional"
+        text reason "optional"
+    }
+    DraftVersion {
+        uuid id PK
+        uuid engagement_id FK
+        uuid analyst_id FK
+        integer revision
+        timestamptz submitted_at
+    }
+    DraftSnapshot {
+        uuid id PK
+        uuid draft_version_id FK, UK
+        json frozen_data
+        text digest
+    }
+    DraftFinding {
+        uuid id PK
+        uuid draft_snapshot_id FK
+        uuid finding_id FK
+        json frozen_data
+    }
+    ReviewDecision {
+        uuid id PK
+        uuid draft_version_id FK, UK
+        uuid reviewer_id FK
+        text decision
+        text reason "optional"
+        json notes "optional"
+        timestamptz decided_at
+        timestamptz generated_at "optional"
+    }
+    Report {
+        uuid id PK
+        text reference UK
+        uuid engagement_id FK, UK
+        text working_text "optional"
+        timestamptz saved_at "optional"
+        uuid editor_id FK "optional"
+    }
+    ReportVersion {
+        uuid id PK
+        uuid report_id FK, UK
+        uuid review_decision_id FK
+        integer revision
+        text document
+        text digest
+        timestamptz approved_at
+        uuid approver_id FK
+    }
+    ReportItem {
+        uuid id PK
+        uuid report_version_id FK
+        uuid draft_finding_id FK "optional"
+        integer position
+        text kind
+        text content
+    }
+    MapSnapshot {
+        uuid id PK
+        uuid report_version_id FK, UK
+        text image_digest
+        text embedded_ref
+    }
+    Recommendation {
+        uuid id PK
+        uuid review_decision_id FK
+        integer position
+        text content
+    }
+    BackgroundJob {
+        uuid id PK
+        uuid engagement_id FK "optional"
+        uuid requester_id FK "optional"
+        text kind
+        text state
+        timestamptz queued_at
+        timestamptz finished_at "optional"
+    }
+    JobEvent {
+        uuid id PK
+        uuid background_job_id FK
+        integer sequence
+        timestamptz occurred_at
+        text message
+    }
+    BackupRun {
+        uuid id PK
+        uuid operator_id FK "optional"
+        timestamptz started_at
+        timestamptz finished_at "optional"
+        bigint size_bytes "optional"
+        text destination
+        text outcome
+    }
+    Client ||--o{ Engagement : "Client"
+    DictionaryVersion ||--o{ Engagement : "DictionaryVersion"
+    User ||--o{ Engagement : "manager"
+    Engagement ||--o{ Assignment : "Engagement"
+    User ||--o{ Assignment : "User"
+    Engagement ||--o| Scope : "Engagement"
+    User ||--o{ Scope : "approver"
+    Scope ||--o{ ScopeEntry : "Scope"
+    User |o--o{ AuditEvent : "User"
+    Engagement |o--o{ AuditEvent : "Engagement"
+    Tool ||--o{ ScanProfile : "Tool"
+    ScanProfile ||--o{ ProfileVersion : "ScanProfile"
+    Engagement ||--o{ Task : "Engagement"
+    User ||--o{ Task : "creator"
+    Task ||--o{ Operation : "Task"
+    ProfileVersion ||--o{ Operation : "ProfileVersion"
+    Operation ||--o{ Attempt : "Operation"
+    User ||--o{ Attempt : "initiator"
+    Attempt ||--o{ Evidence : "Attempt"
+    Engagement ||--o{ Evidence : "Engagement"
+    Evidence ||--o{ ProcessingRun : "Evidence"
+    DictionaryVersion ||--o{ ProcessingRun : "DictionaryVersion"
+    User |o--o{ ProcessingRun : "approver"
+    ProcessingRun ||--o{ ProcessingIssue : "ProcessingRun"
+    ProcessingRun ||--o{ Observation : "ProcessingRun"
+    Asset |o--o{ Observation : "Asset"
+    Service |o--o{ Observation : "Service"
+    Engagement ||--o{ Asset : "Engagement"
+    User |o--o{ Asset : "assessor"
+    Asset ||--o{ Service : "Asset"
+    Asset ||--o{ Finding : "Asset"
+    Service |o--o{ Finding : "Service"
+    Definition ||--o{ Finding : "Definition"
+    Finding ||--o{ FindingObservation : "Finding"
+    Observation ||--o{ FindingObservation : "Observation"
+    Observation ||--o{ FieldSource : "Observation"
+    Finding |o--o{ FieldSource : "Finding"
+    Asset |o--o{ FieldSource : "Asset"
+    Service |o--o{ FieldSource : "Service"
+    Engagement ||--o{ Resolution : "Engagement"
+    User |o--o{ Resolution : "decider"
+    Resolution |o--o{ Resolution : "previous"
+    Resolution ||--o{ Alternative : "Resolution"
+    FieldSource ||--o{ Alternative : "FieldSource"
+    Finding ||--o{ VulnerabilityMatch : "Finding"
+    KnowledgeRecord ||--o{ VulnerabilityMatch : "KnowledgeRecord"
+    User ||--o{ DictionaryVersion : "editor"
+    DictionaryVersion ||--o{ DictionaryEntry : "DictionaryVersion"
+    Definition |o--o{ DictionaryEntry : "Definition"
+    DictionaryVersion ||--o{ Suggestion : "DictionaryVersion"
+    Finding ||--o{ PriorityDecision : "Finding"
+    DraftFinding |o--o{ PriorityDecision : "DraftFinding"
+    User |o--o{ PriorityDecision : "reviewer"
+    Engagement ||--o{ DraftVersion : "Engagement"
+    User ||--o{ DraftVersion : "analyst"
+    DraftVersion ||--o| DraftSnapshot : "DraftVersion"
+    DraftSnapshot ||--o{ DraftFinding : "DraftSnapshot"
+    Finding ||--o{ DraftFinding : "Finding"
+    DraftVersion ||--o| ReviewDecision : "DraftVersion"
+    User ||--o{ ReviewDecision : "reviewer"
+    Engagement ||--o| Report : "Engagement"
+    User |o--o{ Report : "editor"
+    Report ||--o| ReportVersion : "Report"
+    ReviewDecision ||--o{ ReportVersion : "ReviewDecision"
+    User ||--o{ ReportVersion : "approver"
+    ReportVersion ||--o{ ReportItem : "ReportVersion"
+    DraftFinding |o--o{ ReportItem : "DraftFinding"
+    ReportVersion ||--o| MapSnapshot : "ReportVersion"
+    ReviewDecision ||--o{ Recommendation : "ReviewDecision"
+    Engagement |o--o{ BackgroundJob : "Engagement"
+    User |o--o{ BackgroundJob : "requester"
+    BackgroundJob ||--o{ JobEvent : "BackgroundJob"
+    User |o--o{ BackupRun : "operator"

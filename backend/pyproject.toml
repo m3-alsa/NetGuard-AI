@@ -1,0 +1,11 @@
+[project]
+name = "netguard-backend"
+version = "0.0.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["flask>=3.1,<4", "pg8000>=1.31,<2"]
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.11,<1"]
+
+[tool.uv]
+package = false

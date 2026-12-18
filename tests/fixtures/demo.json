@@ -1,0 +1,96 @@
+{
+  "synthetic": true,
+  "users": {
+    "M1": "manager",
+    "A1": "analyst",
+    "A2": "analyst",
+    "R1": "reviewer"
+  },
+  "assignments": [
+    {
+      "id": "E142",
+      "client": "Atlas Demo",
+      "analyst": "A1",
+      "reviewer": "R1"
+    },
+    {
+      "id": "E143",
+      "client": "Orion Demo",
+      "analyst": "A2",
+      "reviewer": "R1"
+    }
+  ],
+  "tasks": {
+    "T1": "E142",
+    "T2": "E142"
+  },
+  "operations": {
+    "O1": [
+      "T1",
+      "source-a"
+    ],
+    "O2": [
+      "T1",
+      "source-a"
+    ],
+    "O3": [
+      "T1",
+      "source-b"
+    ],
+    "O4": [
+      "T2",
+      "source-b"
+    ]
+  },
+  "assets": {
+    "H1": "Atlas",
+    "H2": "Records",
+    "H3": "Archive"
+  },
+  "links": [
+    [
+      "H1",
+      "H2"
+    ]
+  ],
+  "evidence": [
+    {
+      "id": "EV1",
+      "operation": "O1",
+      "asset": "H1",
+      "case": "owner-missing",
+      "raw": "H1|owner-missing",
+      "sha256": "3a260e30d8be0b59edde0365a586f95338d2609589ca3d3a8dbf928330523489"
+    },
+    {
+      "id": "EV2",
+      "operation": "O2",
+      "asset": "H1",
+      "case": "owner-missing",
+      "raw": "H1|owner-missing",
+      "sha256": "3a260e30d8be0b59edde0365a586f95338d2609589ca3d3a8dbf928330523489"
+    },
+    {
+      "id": "EV3",
+      "operation": "O3",
+      "asset": "H2",
+      "case": "date-missing",
+      "raw": "H2|date-missing",
+      "sha256": "fdc153ccb61885b6d5ea469168bd60338b07ad9b2d95d486eaaad9267bf31da9"
+    }
+  ],
+  "expected": {
+    "uniqueCases": 2,
+    "unlinked": [
+      "H3"
+    ],
+    "visibleToA1": [
+      "E142"
+    ]
+  },
+  "gapVariant": {
+    "operation": "O4",
+    "state": "skipped",
+    "reason": "Synthetic record unavailable"
+  }
+}
