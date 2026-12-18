@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { api, Activity, Dialog, Icon, Logo, type Account, type EventRow, type Prefs, type User } from './shared'
 import { SignIn } from './SignIn'
 import { Accounts } from './Accounts'
+import { Registry, type Engagement, type Client } from './Registry'
 import { Services } from './Services'
 import './style.css'
 import './access.css'
@@ -10,7 +11,7 @@ import './access.css'
 const cards={
   manager:['Employees','Signed in','Disabled','Service health','Assignments','Clients','Delivery queue','Storage & backups'],
   analyst:['Assigned work','Tasks','In progress','Assets & findings','Evidence','Returned drafts'],
-  reviewer:['Awaiting review','Accepted drafts','Returned drafts','Reports in progress','Verification','Conflicts','Report corrections']
+  reviewer:['Assigned work','Accepted drafts','Returned drafts','Reports in progress','Verification','Conflicts','Report corrections']
 }
 const glyphs=['users','user-round','lock-keyhole','activity','folder','files','file-text','database']
 function localDate(d:Date){
@@ -20,9 +21,11 @@ function localDate(d:Date){
 function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>void}){
   const manager=user.role==='manager'
   const labels=cards[user.role]
-  const pages=manager?['Overview','Employees','Service health']:['Overview','Activity']
+  const pages=manager?['Overview','Employees','Service health','Clients','Engagements']:['Overview','Activity','Engagements']
   const [page,setPage]=useState('Overview')
   const [filter,setFilter]=useState('All')
+  const [jobs,setJobs]=useState<Engagement[]>([])
+  const [clients,setClients]=useState<Client[]>([])
   const [accounts,setAccounts]=useState<Account[]>([])
   const [events,setEvents]=useState<EventRow[]>([])
   const [prefs,save]=useState<Prefs>({
@@ -40,21 +43,23 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   async function refresh(){
     const seq=++current.current
     try{
-      const [a,d]=await Promise.all([
+      const [a,d,j,c]=await Promise.all([
         manager?api<{items:Account[]}>('accounts'):Promise.resolve({items:[]}),
-        api<{events:EventRow[]}>('dashboard/'+user.role)
+        api<{events:EventRow[]}>('dashboard/'+user.role),
+        api<{items:Engagement[]}>('engagements'),
+        manager?api<{items:Client[]}>('clients'):Promise.resolve({items:[]})
       ])
       if(seq!==current.current)return
-      setAccounts(a.items);setEvents(d.events)
+      setJobs(j.items);setClients(c.items);setAccounts(a.items);setEvents(d.events)
       stamp(new Date().toLocaleTimeString('en-GB')); fail('')
     }catch(e){
       if(seq!==current.current)return
-      setAccounts([]);setEvents([]);stamp('');fail((e as Error).message)
+      setJobs([]);setClients([]);setAccounts([]);setEvents([]);stamp('');fail((e as Error).message)
     }
   }
   useEffect(()=>{
     void refresh()
-    const interval=setInterval(refresh,30000)
+    const interval=setInterval(refresh,10000)
     return ()=>clearInterval(interval)
   },[])
   async function update(patch:Partial<Prefs>){
@@ -78,7 +83,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
     <aside>
       <Logo/><div className="role">{user.role}</div>
       {pages.map((p,i)=><button key={p} title={p} aria-label={p} className={page===p?'selected':''} onClick={()=>go(p)}>
-        <Icon name={['layout-dashboard',manager?'users':'history','activity'][i]}/><span>{p}</span></button>)}
+        <Icon name={['layout-dashboard',manager?'users':'history',manager?'activity':'folder','files','folder'][i]}/><span>{p}</span></button>)}
       <div className="spacer"/>
       <button title="Change password" aria-label="Change password" onClick={change}><Icon name="key-round"/><span>Change password</span></button>
       <button title="Sign out" aria-label="Sign out" onClick={logout}><Icon name="log-out"/><span>Sign out</span></button>
@@ -92,7 +97,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
       </nav></header>
       {error&&<p role="alert">{error}</p>}
       {page==='Service health'?<Services/>:<main>
-        {page==='Employees'?<Accounts items={accounts} initial={filter} me={user.id} refresh={refresh}/>:<>
+        {page==='Engagements'||page==='Clients'?<Registry key={page} clientPage={page==='Clients'} manager={manager} jobs={jobs} clients={clients} accounts={accounts} refresh={refresh}/>:page==='Employees'?<Accounts jobs={jobs} items={accounts} initial={filter} me={user.id} refresh={refresh}/>:<>
           <div className="heading"><div><h1>{page==='Activity'?'My activity':manager?'Operations overview':user.role==='analyst'?'My workspace':'Review queue'}</h1>
             <p>{user.name} · {updated?'Updated '+updated:'Waiting for data'}</p></div>
             <div className="tools">
@@ -102,10 +107,10 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
           </div>
           {page==='Overview'&&<div className="cards">
             {visible.map(i=>{
-              const ready=manager&&i<4
-              return <button key={i} disabled={!ready} onClick={()=>i===3?go('Service health'):go('Employees',['All','Signed in','Disabled'][i])}>
+              const ready=manager?i<6:i===0
+              return <button key={i} disabled={!ready} onClick={()=>!manager||i===4?go('Engagements'):i===5?go('Clients'):i===3?go('Service health'):go('Employees',['All','Signed in','Disabled'][i])}>
                 <Icon name={manager?glyphs[i]:['folder','list-checks','activity','files','database','archive','file-text'][i]}/>
-                {labels[i]}<strong>{ready?(i===3?'Open →':updated?counts[i]:'—'):'—'}</strong>
+                {!manager&&i===0?'Assigned work':labels[i]}<strong>{ready?(i===3?'Open →':updated?(!manager||i===4?jobs.length:i===5?clients.length:counts[i]):'—'):'—'}</strong>
                 <span>{ready?'Live view':'Not connected yet'}</span>
               </button>
             })}

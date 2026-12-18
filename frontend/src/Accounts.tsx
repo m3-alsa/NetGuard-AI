@@ -1,9 +1,10 @@
 import {useState, type FormEvent} from 'react'
 import {api, Dialog, Activity, Icon, type Account, type EventRow} from './shared'
 
+import type { Engagement } from './Registry'
 type Result = {temporary?:string;recovery?:string}
 const roles=['analyst','reviewer','manager']
-export function Accounts({items,me,refresh,initial}:{items:Account[];me:string;refresh:()=>void;initial:string}){
+export function Accounts({jobs,items,me,refresh,initial}:{jobs:Engagement[];items:Account[];me:string;refresh:()=>void;initial:string}){
   const [filter,setFilter]=useState(initial)
   const [query,search]=useState('')
   const [action,set]=useState('')
@@ -14,6 +15,8 @@ export function Accounts({items,me,refresh,initial}:{items:Account[];me:string;r
   const [events,history]=useState<EventRow[]>([])
   const [tab,choose]=useState('Profile')
   const person=items.find(a=>a.id===id)
+  const assigned=jobs.filter(j=>j.status==='Active'&&[j.analyst,j.reviewer].includes(id))
+  const assignments=<div>{assigned.map(j=><p key={j.id}>{j.code} · {j.name}</p>)}{!assigned.length&&<p>No current assignments</p>}</div>
   const match=(a:Account,key:string)=>key==='All'||(key==='Active'?a.active:key==='Disabled'?!a.active:a.session)
   const rows=items.filter(a=>match(a,filter)&&[a.name,a.username,a.employee,a.role].join(' ').toLowerCase().includes(query.toLowerCase()))
   function close(){if(!busy){set('');reveal('');fail('');select('');choose('Profile');history([])}}
@@ -68,7 +71,7 @@ export function Accounts({items,me,refresh,initial}:{items:Account[];me:string;r
           {person.mustChange&&<p>Password change required</p>}
           {person.id!==me&&<div className="actions">{(person.active?['reset','role',...(person.session?['terminate']:[]),'disable']:['enable']).map(k=>
             <button key={k} disabled={busy} onClick={()=>set(k)}>{title[k]}</button>)}</div>}
-        </>:tab==='Assignments'?<p>Assignments are not connected yet.</p>:
+        </>:tab==='Assignments'?assignments:
           <Activity items={tab==='Activity'?events.filter(e=>['signed_in','signed_out','password_changed'].includes(e.event)):events}/>}
       </>:<form onSubmit={submit}>
         {action==='create'?<>
@@ -77,6 +80,7 @@ export function Accounts({items,me,refresh,initial}:{items:Account[];me:string;r
           <label>Employee ID<input name="employee" required maxLength={32}/></label>
           <label>Contact (optional)<input name="contact" maxLength={120}/></label>
         </>:<p>{person?.name} · {person?.username}. This will end any current session.</p>}
+        {action==='disable'&&assigned.length>0&&<>{assignments}<label>Replacement<select name="substitute"><option value="">Leave this role vacant</option>{items.filter(a=>a.active&&a.role===person?.role&&a.id!==id).map(a=><option key={a.id} value={a.id}>{a.name} · {a.employee}</option>)}</select></label></>}
         {['create','role'].includes(action)&&<label>Role<select name="role" defaultValue={roles.find(r=>r!==person?.role)}>
           {roles.filter(r=>r!==person?.role).map(r=><option key={r} value={r}>{r}</option>)}</select></label>}
         <button className="primary" disabled={busy}>{busy?'Saving…':title[action]}</button>

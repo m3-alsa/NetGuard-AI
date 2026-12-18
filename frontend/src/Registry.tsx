@@ -1,0 +1,579 @@
+import { useState, type FormEvent } from 'react'
+import { api, Dialog, Icon, type Account } from './shared'
+import './registry.css'
+
+export type Client = Record<string, string>
+export type Engagement = {
+  id: string
+  code: string
+  organization: string
+  client: string
+  name: string
+  status: string
+  permission: string
+  version: number
+  step: number
+  pdf: boolean
+  events: { event: string; by: string; time: string }[]
+  start: string
+  end: string
+  scope: string
+  exclusions: string
+  analyst: string
+  reviewer: string
+  reference: string
+  contractStart: string
+  contractEnd: string
+  description: string
+  notes: string
+}
+type Props = {
+  clientPage: boolean
+  manager: boolean
+  jobs: Engagement[]
+  clients: Client[]
+  accounts: Account[]
+  refresh: () => Promise<void>
+}
+const clientLabels: Client = {
+  name: 'Organization',
+  sector: 'Sector',
+  address: 'Address',
+  contact: 'Contact details',
+  representative: 'Representative',
+  position: 'Position',
+  phone: 'Phone',
+  email: 'Email',
+  notes: 'Notes',
+}
+const steps = ['Client', 'Contract', 'Scope', 'Team', 'Review']
+const roles = ['analyst', 'reviewer'] as const
+function local(t: string) {
+  if (!t) return ''
+  const d = new Date(t)
+  return new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+function date(t: string) {
+  return t ? new Date(t).toLocaleString('en-GB') : '—'
+}
+
+export function Registry({ clientPage, manager, jobs, clients, accounts, refresh }: Props) {
+  const [query, search] = useState('')
+  const [filter, setFilter] = useState('All')
+  const [selected, pick] = useState('')
+  const [profile, open] = useState('')
+  const [tab, view] = useState('Overview')
+  const [adding, add] = useState(false)
+  const [draft, edit] = useState<Partial<Engagement> | null>(null)
+  const [step, move] = useState(0)
+  const [file, attach] = useState<File>()
+  const [role, choose] = useState<(typeof roles)[number]>('analyst')
+  const [busy, wait] = useState(false)
+  const [error, fail] = useState('')
+  const client = clients.find((c) => c.id === profile)
+  const item = jobs.find((j) => j.id === selected && j.status === 'Active')
+  const available = clients.filter((c) => !c.archived)
+  const matches = (...values: string[]) =>
+    values.join(' ').toLowerCase().includes(query.trim().toLowerCase())
+  const rows = jobs.filter(
+    (j) => (filter === 'All' || j.status === filter) && matches(j.code, j.organization, j.name),
+  )
+  const people = clients.filter(
+    (c) =>
+      (filter === 'All' || filter === (c.archived ? 'Archived' : 'Active')) &&
+      matches(c.name, c.sector, c.contact),
+  )
+  const active = jobs.filter((j) => j.status === 'Active')
+  const name = (id?: string) => accounts.find((a) => a.id === id)?.name || 'Unassigned'
+  const options = (r: string, except?: string) =>
+    accounts
+      .filter((a) => a.active && a.role === r && a.id !== except)
+      .map((a) => (
+        <option key={a.id} value={a.id}>
+          {a.name} · {a.employee} ({active.filter((j) => j.analyst === a.id || j.reviewer === a.id).length}{' '}
+          active)
+        </option>
+      ))
+  function close() {
+    if (!busy || selected) {
+      pick('')
+      open('')
+      edit(null)
+      add(false)
+      fail('')
+      attach(undefined)
+    }
+  }
+  function begin(cid: string, j?: Engagement) {
+    close()
+    edit(j ? { ...j, start: local(j.start), end: local(j.end) } : { client: cid })
+    move(j?.step || 0)
+  }
+  function inspect(j: Engagement) {
+    if (j.status === 'Draft') begin(j.client, j)
+    else {
+      open('')
+      pick(j.id)
+      choose('analyst')
+      fail('')
+    }
+  }
+  async function run(fn: () => Promise<void>) {
+    if (busy) return
+    wait(true)
+    fail('')
+    try {
+      await fn()
+      await refresh()
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  function createClient(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const values = Object.fromEntries(new FormData(e.currentTarget))
+    void run(async () => {
+      const result = await api<{ id: string }>('clients', values)
+      if (draft) edit({ ...draft, client: result.id })
+      else {
+        open(result.id)
+        view('Overview')
+      }
+      add(false)
+    })
+  }
+  function save(approve: boolean) {
+    if (!draft) return
+    void run(async () => {
+      const data: Partial<Engagement> = { client: draft.client, step, version: draft.version }
+      for (const key of [
+        'name',
+        'reference',
+        'contractStart',
+        'contractEnd',
+        'notes',
+        'description',
+        'scope',
+        'exclusions',
+        'analyst',
+        'reviewer',
+      ] as const)
+        data[key] = draft[key] || ''
+      for (const k of ['start', 'end'] as const) data[k] = draft[k] ? new Date(draft[k]!).toISOString() : ''
+      let id = draft.id,
+        version = draft.version || 1
+      if (!id || file || !approve) {
+        const res = await api<{ id: string }>(id ? 'engagements/' + id + '/draft' : 'engagements', data)
+        if (id) version++
+        id = res.id
+        edit({ ...draft, id, version })
+        if (file) {
+          const resp = await fetch('/api/v1/engagements/' + id + '/contract.pdf', {
+            method: 'PUT',
+            body: file,
+            headers: { 'Content-Type': 'application/pdf', 'If-Match': String(version) },
+          })
+          if (!resp.ok) throw Error('Draft saved. Check PDF format and size (5 MB max).')
+          version++
+          attach(undefined)
+          edit({ ...draft, id, version, pdf: true })
+        }
+      }
+      if (approve) await api('engagements/' + id + '/approve', { ...data, version })
+      edit(null)
+      search('')
+      setFilter('All')
+      if (approve) pick(id)
+    })
+  }
+  function reassign(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const change = Object.fromEntries(new FormData(e.currentTarget))
+    void run(async () => {
+      await api('engagements/' + item!.id + '/assign', { ...change, role, version: item!.version })
+      pick('')
+    })
+  }
+  function field(k: keyof Engagement, title: string, type = 'text') {
+    const props = {
+      value: String(draft?.[k] || ''),
+      onChange: (e: { target: { value: string } }) => edit({ ...draft, [k]: e.target.value }),
+    }
+    return (
+      <label>
+        {title}
+        {type === 'area' ? (
+          <textarea rows={4} maxLength={8000} {...props} />
+        ) : (
+          <input maxLength={500} type={type} {...props} />
+        )}
+      </label>
+    )
+  }
+  function summary(j: Partial<Engagement>) {
+    return (
+      <dl>
+        {Object.entries({
+          Client: clients.find((c) => c.id === j.client)?.name || j.organization,
+          Engagement: j.name,
+          ...(manager
+            ? {
+                'Contract reference': j.reference,
+                'Contract dates': [j.contractStart, j.contractEnd].filter(Boolean).join(' – '),
+                Description: j.description,
+                Notes: j.notes,
+              }
+            : {}),
+          'Authorized from': date(j.start || ''),
+          'Authorized until': date(j.end || ''),
+          Scope: j.scope,
+          Exclusions: j.exclusions || 'None',
+          ...(manager
+            ? {
+                Analyst: name(j.analyst),
+                Reviewer: name(j.reviewer),
+                Attachment: file?.name || (j.pdf ? 'Contract PDF' : 'None'),
+              }
+            : {}),
+        }).map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v || '—'}</dd>
+          </div>
+        ))}
+      </dl>
+    )
+  }
+  const alert = error && <p role="alert">{error}</p>
+  const related = jobs.filter((j) => j.client === profile)
+  const tabs = clientPage
+    ? ['All', 'Active', 'Archived']
+    : manager
+      ? ['All', 'Draft', 'Active', 'In review', 'Closed']
+      : ['All', 'Active']
+  return (
+    <div className="registry">
+      <div className="heading">
+        <div>
+          <h1>{clientPage ? 'Clients' : manager ? 'Engagements' : 'Assigned engagements'}</h1>
+          <p>
+            {clientPage
+              ? people.length +
+                ' clients · ' +
+                jobs.filter((j) => people.some((c) => c.id === j.client)).length +
+                ' engagements'
+              : rows.length +
+                ' engagements · ' +
+                rows.filter((j) => j.permission === 'Valid').length +
+                ' currently authorized'}
+          </p>
+        </div>
+        <div className="tools">
+          <button onClick={refresh}>
+            <Icon name="refresh-cw" />
+            Refresh
+          </button>
+          {manager && (
+            <button className="primary" onClick={() => (clientPage ? add(true) : begin(''))}>
+              {clientPage ? 'New client' : 'New engagement'}
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="filters">
+        {tabs.map((t) => (
+          <button key={t} className={filter === t ? 'selected' : ''} onClick={() => setFilter(t)}>
+            {t}
+          </button>
+        ))}
+      </div>
+      <section className="staff">
+        <div className="bar">
+          <input
+            aria-label="Search"
+            type="search"
+            value={query}
+            placeholder={clientPage ? 'Search clients' : 'Search by name, client or code'}
+            onChange={(e) => search(e.target.value)}
+          />
+        </div>
+        <div style={{ overflowX: 'auto' }}>
+          <table>
+            <thead>
+              <tr>
+                {(clientPage
+                  ? ['Organization', 'Sector', 'Contact', 'Engagements', 'Status']
+                  : ['Engagement', 'Client', 'Status', 'Authorization', 'Until (local)']
+                ).map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {clientPage
+                ? people.map((c) => (
+                    <tr key={c.id}>
+                      <td>
+                        <button
+                          onClick={() => {
+                            open(c.id)
+                            view('Overview')
+                          }}
+                        >
+                          {c.name}
+                        </button>
+                      </td>
+                      <td>{c.sector || '—'}</td>
+                      <td>{c.contact || '—'}</td>
+                      <td>{jobs.filter((j) => j.client === c.id).length}</td>
+                      <td>{c.archived ? 'Archived' : 'Active'}</td>
+                    </tr>
+                  ))
+                : rows.map((j) => (
+                    <tr key={j.id}>
+                      <td>
+                        <button onClick={() => inspect(j)}>
+                          {j.code} · {j.name || 'Untitled'}
+                        </button>
+                      </td>
+                      <td>{j.organization}</td>
+                      <td>{j.status}</td>
+                      <td>
+                        <span className={'permit ' + j.permission}>{j.permission}</span>
+                      </td>
+                      <td>{date(j.end)}</td>
+                    </tr>
+                  ))}
+            </tbody>
+          </table>
+        </div>
+        {!(clientPage ? people : rows).length && (
+          <p className="empty">No matching {clientPage ? 'clients' : 'engagements'}.</p>
+        )}
+      </section>
+      {adding ? (
+        <Dialog
+          title="New client"
+          close={() => {
+            if (!busy) {
+              add(false)
+              fail('')
+            }
+          }}
+        >
+          <form onSubmit={createClient}>
+            {Object.entries(clientLabels).map(([k, v]) => (
+              <label key={k}>
+                {v}
+                <input
+                  name={k}
+                  required={k === 'name'}
+                  type={k === 'email' ? 'email' : 'text'}
+                  maxLength={500}
+                />
+              </label>
+            ))}
+            {alert}
+            <button disabled={busy} className="primary">
+              Save client
+            </button>
+          </form>
+        </Dialog>
+      ) : client ? (
+        <Dialog title={client.name} close={close}>
+          <div className="tabs">
+            {['Overview', 'Engagements', 'Reports', 'History'].map((t) => (
+              <button key={t} className={tab === t ? 'selected' : ''} onClick={() => view(t)}>
+                {t}
+              </button>
+            ))}
+          </div>
+          {tab === 'Overview' ? (
+            <dl>
+              {Object.entries(clientLabels).map(([k, v]) => (
+                <div key={k}>
+                  <dt>{v}</dt>
+                  <dd>{client[k] || '—'}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : tab === 'Engagements' ? (
+            related.map((j) => (
+              <button key={j.id} onClick={() => inspect(j)}>
+                {j.code} · {j.name || j.status}
+              </button>
+            ))
+          ) : tab === 'Reports' ? (
+            <p>Reports are not connected yet.</p>
+          ) : (
+            <>
+              <p>Created · {date(client.created)}</p>
+              {client.archived && <p>Archived · {date(client.archived)}</p>}
+            </>
+          )}
+          {alert}
+          {!client.archived && (
+            <div className="actions">
+              <button onClick={() => begin(client.id)}>New engagement</button>
+              <button
+                disabled={busy}
+                onClick={() => {
+                  if (confirm('Archive this client? New engagements will be blocked.'))
+                    void run(async () => {
+                      await api('clients/' + client.id + '/archive', {})
+                      open('')
+                    })
+                }}
+              >
+                Archive client
+              </button>
+            </div>
+          )}
+        </Dialog>
+      ) : draft ? (
+        <Dialog title={draft.code || 'New engagement'} close={close}>
+          <div className="steps">
+            {steps.map((s, i) => (
+              <button
+                key={s}
+                disabled={busy}
+                className={i === step ? 'selected' : ''}
+                onClick={() => move(i)}
+              >
+                {i + 1} {s}
+              </button>
+            ))}
+          </div>
+          <fieldset disabled={busy}>
+            {step === 0 ? (
+              <>
+                <label>
+                  Client
+                  <select
+                    value={draft.client}
+                    onChange={(e) => edit({ ...draft, client: e.target.value, pdf: false })}
+                  >
+                    <option value="">Select client</option>
+                    {available.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button onClick={() => add(true)}>+ New client</button>
+                {field('name', 'Engagement name')}
+              </>
+            ) : step === 1 ? (
+              <>
+                {field('reference', 'Contract reference')}
+                {field('description', 'Description')}
+                {field('notes', 'Contract notes')}
+                <div className="dates">
+                  {field('contractStart', 'Contract start', 'date')}
+                  {field('contractEnd', 'Contract end', 'date')}
+                </div>
+                <h3>Authorization · local time</h3>
+                <div className="dates">
+                  {field('start', 'Starts at', 'datetime-local')}
+                  {field('end', 'Ends at', 'datetime-local')}
+                </div>
+                <label>
+                  Optional PDF · up to 5 MB {file?.name || (draft.pdf ? '· Attached' : '')}
+                  <input
+                    type="file"
+                    accept="application/pdf"
+                    onChange={(e) => attach(e.target.files?.[0])}
+                  />
+                </label>
+              </>
+            ) : step === 2 ? (
+              <>
+                <p>One IP address or CIDR network per line. Exclusions take priority.</p>
+                {field('scope', 'Included scope', 'area')}
+                {field('exclusions', 'Exclusions', 'area')}
+              </>
+            ) : step === 3 ? (
+              roles.map((r) => (
+                <label key={r} className="cap">
+                  {r}
+                  <select value={draft[r] || ''} onChange={(e) => edit({ ...draft, [r]: e.target.value })}>
+                    <option value="">Select {r}</option>
+                    {options(r)}
+                  </select>
+                </label>
+              ))
+            ) : (
+              <>
+                <p>Approval locks the scope and authorization period.</p>
+                {summary(draft)}
+              </>
+            )}
+            {alert}
+            <div className="actions">
+              <button disabled={!draft.client} onClick={() => save(false)}>
+                Save draft
+              </button>
+              {step > 0 && <button onClick={() => move(step - 1)}>Back</button>}
+              <button className="primary" onClick={() => (step === 4 ? save(true) : move(step + 1))}>
+                {step === 4 ? 'Approve' : 'Next'}
+              </button>
+            </div>
+          </fieldset>
+        </Dialog>
+      ) : (
+        item && (
+          <Dialog title={item.code + ' · ' + item.name} close={close}>
+            <p>
+              {item.status} · Authorization {item.permission}
+            </p>
+            {summary(item)}
+            {manager && (
+              <>
+                {item.pdf && (
+                  <a href={'/api/v1/engagements/' + item.id + '/contract.pdf'}>Download contract PDF</a>
+                )}
+                <h3>Timeline</h3>
+                {item.events.map((ev, i) => (
+                  <p key={i}>
+                    {ev.event} · {ev.by}
+                    <br />
+                    {date(ev.time)}
+                  </p>
+                ))}
+                <form onSubmit={reassign}>
+                  <h3>Change assignment</h3>
+                  <label>
+                    Role
+                    <select value={role} onChange={(e) => choose(e.target.value as typeof role)}>
+                      {roles.map((r) => (
+                        <option key={r}>{r}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Replacement
+                    <select key={role} name="user">
+                      {item[role] && <option value="">Withdraw assignment</option>}
+                      {options(role, item[role])}
+                    </select>
+                  </label>
+                  <label>
+                    Reason
+                    <input required name="reason" maxLength={500} />
+                  </label>
+                  {alert}
+                  <button disabled={busy} className="primary">
+                    Confirm change
+                  </button>
+                </form>
+              </>
+            )}
+          </Dialog>
+        )
+      )}
+    </div>
+  )
+}
