@@ -2,7 +2,7 @@
 
 [حالة المشروع](docs/development/PROGRESS.md) · [تعليمات Codex](AGENTS.md) · [المواصفات](docs/index.md) · [التتبع](docs/traceability.md) · [العينة](tests/fixtures/demo.json)
 
-## تشغيل TASK-001
+## تشغيل بيئة التطوير
 
 استخدم Docker بمحرك Linux وCompose من جذر المستودع. عند غياب .env فقط انسخ .env.example إليه واضبط POSTGRES_PASSWORD بقيمة محلية فريدة قبل أول تشغيل. لا ترفع .env إلى Git. تجنب تغيير بيانات الدخول لوحدة تخزين مهيأة. يتطلب البناء الأول اتصالاً لتنزيل الصور والتبعيات.
 
@@ -10,7 +10,23 @@
 docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait
 ```
 
-افتح [لوحة الخدمات](http://127.0.0.1:5173) واضغط **Run check**. تطلب الواجهة من Flask حفظ فحص حسابي واحد في PostgreSQL. يستخرج العامل النتيجة 42 ويثبتها في المعاملة نفسها. وسّع صفاً لرؤية معرّف الطلب والنتيجة. تعرض الصفحة آخر عشر عمليات وتتحقق من الحالة كل ست ثوان. بعد عشر ثوان بلا نبض يعرض الخادم غياب العامل. هذه واجهة تطوير محلية بلا حسابات. لا تعرض المنافذ على الشبكة.
+افتح [NetGuard AI](http://127.0.0.1:5173) في Edge. إذا كانت القاعدة مهيأة فسجّل الدخول بالحساب الموجود. على جهاز التحضير فقط، انسخ كلمة المرور المؤقتة للمستخدم manager من PowerShell بحساب Windows نفسه. استخدمها للدخول ثم في Current password، واختر كلمة جديدة من 15 إلى 128 محرفاً. بعد حفظها امسح الحافظة وأي سجل محفوظ لها.
+
+```powershell
+(Import-Clixml .\secrets\manager.xml).GetNetworkCredential().Password | Set-Clipboard
+```
+
+ملف secrets/recovery.xml المنفصل يحوي رمز الاسترداد الأولي بنفس الصيغة. احفظه في مكان آمن خارج الجهاز. الملفان محليان ولا يتحدثان تلقائياً بعد تغيير القيم.
+
+**على قاعدة جديدة فارغة فقط** ينشئ الأمر التالي أول مدير ويعرض كلمة مؤقتة ورمز استرداد مرة واحدة. احفظهما بأمان. لا تشارك المخرجات.
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml exec api python -m netguard.access init
+```
+
+عند فقدان كلمة مرور المدير الوحيد النشط، استبدل init بـ recover وأدخل رمز الاسترداد في الطرفية الخاصة. احفظ الرمز البديل فوراً. عند تعدد المديرين يتولى مدير آخر إعادة التعيين من Employees. راجع [سلوك الحسابات](docs/development/TASK-002.md).
+
+لاختبار العامل من حساب مدير افتح **Service health** واضغط **Run check**. تطلب الواجهة من Flask حفظ فحص حسابي واحد في PostgreSQL. يستخرج العامل النتيجة 42 ويثبتها في المعاملة نفسها. وسّع صفاً لرؤية معرّف الطلب والنتيجة. تعرض الصفحة آخر عشر عمليات وتتحقق من الحالة كل ست ثوان. بعد عشر ثوان بلا نبض يعرض الخادم غياب العامل. يتطلب عرض الحالة وإضافة الفحص جلسة مدير بعد تغيير الكلمة المؤقتة. لا تعرض المنافذ على الشبكة.
 
 |الخدمة|العنوان أو السلوك|
 |---|---|
@@ -37,18 +53,20 @@ uv sync --directory backend --locked
 pnpm.cmd --dir frontend install --frozen-lockfile --ignore-scripts
 pnpm.cmd --dir frontend test
 pnpm.cmd --dir frontend build
-backend/.venv/Scripts/ruff.exe check backend/netguard backend/tests scripts/check_db.py scripts/check_stack.py
+backend/.venv/Scripts/ruff.exe check backend/netguard backend/tests scripts/check_db.py scripts/check_stack.py scripts/check_browser.py
 backend/.venv/Scripts/python.exe scripts/check_db.py
 python scripts/check_stack.py
 ```
 
-ينشئ check_db قاعدة مؤقتة منفصلة ويفحصها ويجري pytest ثم يغلقها. لا تجمع تكويني التطوير والاختبار. يتطلب check_stack تشغيل خدمات التطوير ويكرر الطلب نفسه. أعد تشغيل الخدمات ثم استخدم python scripts/check_stack.py --existing UUID بالمعرف المطبوع ما دام ضمن آخر عشرة. لا يحذف الاختبار سجلات التطوير.
+ينشئ check_db قاعدة مؤقتة منفصلة ويفحصها ويجري pytest ثم يغلقها. لا تجمع تكويني التطوير والاختبار. يتطلب check_stack تشغيل خدمات التطوير وإدخال بيانات مدير غيّر كلمته المؤقتة. يحل دخوله محل جلسة المدير السابقة ويكرر الفحص ثم يسجل الخروج. أعد تشغيل الخدمات ثم استخدم python scripts/check_stack.py --existing UUID بالمعرف المطبوع ما دام ضمن آخر عشرة. لا يحذف الاختبار سجلات التطوير.
 
 اختبار المتصفح الاختياري يتطلب Edge وplaywright-core 1.66.0 في مسار وحدات Node. على جهاز التحضير فقط يمكن استخدام المسار التالي. في جهاز آخر عيّن NODE_PATH إلى مجلد node_modules الذي يحتوي أداة الاختبار.
 
 ```powershell
 $env:NODE_PATH=(Resolve-Path ../.ng69/node_modules).Path
-node tests/e2e/foundation.cjs
+python scripts/check_browser.py
 ```
 
-[نتائج التحقق](docs/development/TASK-001.md) · [المكونات المحلية وتراخيصها](docs/third-party.md)
+يشغّل check_browser بيئة Docker مؤقتة بقاعدة مستقلة على ذاكرة مؤقتة وواجهة على 127.0.0.1:5183 ثم يوقفها. تُحفظ لقطات الاختبار في test-results خارج Git.
+
+[اختبار الأساس](docs/development/TASK-001.md) · [اختبار الحسابات](docs/development/TASK-002.md) · [المكونات المحلية وتراخيصها](docs/third-party.md)
