@@ -27,7 +27,10 @@ export type Engagement = {
   description: string
   notes: string
 }
+import type { Queue } from './Operations'
 type Props = {
+  queue?:Queue
+  openTasks:(id:string,tid:string)=>void
   clientPage: boolean
   manager: boolean
   jobs: Engagement[]
@@ -57,7 +60,7 @@ function date(t: string) {
   return t ? new Date(t).toLocaleString('en-GB') : '—'
 }
 
-export function Registry({ clientPage, manager, jobs, clients, accounts, refresh }: Props) {
+export function Registry({ queue,openTasks,clientPage, manager, jobs, clients, accounts, refresh }: Props) {
   const [query, search] = useState('')
   const [filter, setFilter] = useState('All')
   const [selected, pick] = useState('')
@@ -529,6 +532,8 @@ export function Registry({ clientPage, manager, jobs, clients, accounts, refresh
             <p>
               {item.status} · Authorization {item.permission}
             </p>
+            {queue&&<section><div className="bar"><h3>My tasks</h3><button className="primary" onClick={()=>openTasks(item.id,'')}>Open workspace</button></div>
+            {queue.items.filter(t=>t.engagement===item.id).map(t=><button key={t.id} className="item" onClick={()=>openTasks(item.id,t.id)}>T{t.number} · {t.name} · {t.status}</button>)}</section>}
             {summary(item)}
             {manager && (
               <>

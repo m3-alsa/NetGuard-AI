@@ -1,0 +1,274 @@
+.operations {
+  overflow-wrap: anywhere;
+}
+.operations .tools .primary,
+.operations fieldset > .primary {
+  background: var(--accent);
+  color: #061a2d;
+}
+.operations .op-context,
+.operations .taskHead,
+.operations .opLine {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.operations .op-context {
+  align-items: end;
+  margin: 18px 0;
+}
+.operations label {
+  display: block;
+  flex: 1;
+  font-weight: 550;
+  min-width: min(100%, 175px);
+}
+.operations input,
+.operations select {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  min-width: 0;
+}
+.operations .task,
+.operations .blank {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  margin-bottom: 14px;
+}
+.operations .blank {
+  text-align: center;
+  padding: 48px 20px;
+}
+.operations .blank i {
+  width: 38px;
+  height: 38px;
+  color: var(--accent);
+}
+.operations .taskHead {
+  padding: 20px;
+  text-align: left;
+  width: 100%;
+  font-size: 13px;
+}
+.taskHead span:first-child,
+.opLine > span {
+  flex: 1;
+  min-width: min(100%, 175px);
+}
+.taskHead strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 17px;
+}
+.operations small,
+.operations .attempt,
+.operations .log p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.operations .state,
+.operations summary,
+.operations .opLine button {
+  color: var(--accent);
+}
+.operations .state,
+.operations .caution {
+  font-weight: 600;
+}
+.operations .caution {
+  color: #ffc36f;
+}
+.light .operations .caution {
+  color: #884500;
+}
+.taskHead[aria-expanded='false'] i {
+  transform: rotate(180deg);
+}
+.operations .taskBody {
+  padding: 0 20px 16px;
+}
+.operations .bar {
+  flex-wrap: wrap;
+  padding: 10px 0;
+  gap: 8px;
+}
+.operations .op,
+.operations .opLine {
+  padding: 10px 15px;
+  background: var(--bg);
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  margin: 9px 0;
+}
+.operations .op.focus {
+  border-left: 3px solid var(--accent);
+}
+.operations .op .bar {
+  padding: 4px 0 8px;
+}
+.operations .op span {
+  font-size: 13px;
+}
+.operations .attempt {
+  margin: 12px 0 0;
+  line-height: 1.6;
+}
+.operations summary {
+  display: block;
+  padding: 12px 0;
+  cursor: pointer;
+  font-size: 14px;
+}
+.operations summary:before {
+  content: '+ ';
+  font-weight: bold;
+}
+.operations details[open] > summary:before {
+  content: '− ';
+}
+.operations dialog {
+  width: 720px;
+}
+.operations fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.operations .profiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.operations .profiles button {
+  display: grid;
+  gap: 6px;
+  justify-content: start;
+  text-align: left;
+  border-color: var(--line);
+  padding: 13px;
+}
+.operations .profiles b {
+  color: var(--accent);
+}
+.operations dialog label {
+  margin-top: 12px;
+}
+.operations .opLine {
+  padding: 2px 8px 2px 14px;
+}
+@media (max-width: 600px) {
+  .operations .taskBody {
+    padding: 0 12px 10px;
+  }
+  .operations dialog {
+    padding: 16px;
+  }
+  .operations .taskHead {
+    padding: 15px;
+  }
+  .operations .bar {
+    display: flex;
+  }
+  .operations .heading {
+    align-items: start;
+    flex-direction: column;
+  }
+}
+
+.operations small {
+  background: none;
+  letter-spacing: 0;
+  padding: 0;
+  margin: 0;
+  display: block;
+}
+.operations .opLine > div {
+  display: flex;
+  margin-left: auto;
+}
+.operations .opLine button {
+  font-size: 17px;
+  padding: 6px 10px;
+}
+.operations .bar {
+  border: none;
+  min-height: 0;
+}
+.operations .op .bar b {
+  color: var(--text);
+}
+.operations .profiles button {
+  gap: 3px;
+  padding: 10px;
+}
+.operations .profiles small {
+  color: var(--muted);
+}
+.operations .op small {
+  padding-top: 4px;
+}
+.operations .taskHead strong {
+  line-height: 1.4;
+}
+.operations .taskHead .state {
+  background: var(--wash);
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+.operations .taskHead span:first-child {
+  min-width: min(100%, 205px);
+}
+.operations .bar button.primary,
+.operations .tools .primary {
+  color: #061529;
+  background: #70d0ff;
+  font:
+    600 14px Inter,
+    sans-serif;
+}
+.operations fieldset > .primary {
+  color: #061529;
+  background: #70d0ff;
+}
+.operations fieldset .bar h3 {
+  margin: 4px 0;
+}
+.operations .op-context {
+  margin: 10px 0;
+}
+.operations .opLine {
+  min-height: 40px;
+}
+.operations .taskHead {
+  scroll-margin: 95px 0;
+}
+@media (min-width: 950px) {
+  .operations dialog:has(fieldset) {
+    width: 990px;
+  }
+  .operations .builder {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 22px;
+    margin-top: 16px;
+  }
+  .operations .builder h3 {
+    margin-top: 5px;
+  }
+  .operations .builder section {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px;
+  }
+  .operations .profiles {
+    grid-template-columns: 1fr 1fr;
+  }
+  .operations .opLine {
+    font-size: 13px;
+    gap: 4px;
+  }
+}
