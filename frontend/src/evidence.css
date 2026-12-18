@@ -1,0 +1,180 @@
+.evidence .evPanel,
+.evidence .evHash,
+.evidence .evStats > div {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.evidence .evLine,
+.evidence .evActions,
+.evidence .bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.evidence .evActions {
+  justify-content: start;
+  margin-block: 18px;
+}
+.evidence .evActions button:not(.primary),
+.evidence .heading button,
+.evidence .evHash button {
+  border-color: var(--line);
+}
+.evidence .evPanel {
+  margin-top: 10px;
+  overflow: hidden;
+}
+.evidence .evTable {
+  overflow: auto;
+}
+.evidence .bar input {
+  width: min(100%, 340px);
+}
+.evidence select {
+  max-width: 100%;
+}
+.evidence small {
+  display: block;
+  margin: 6px 0 0;
+  font-size: 12px;
+  letter-spacing: normal;
+  background: none;
+  font-family: Inter, sans-serif;
+  color: var(--muted);
+  padding: 0;
+}
+.receiptLink {
+  padding: 6px 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+.operations .highlighted {
+  background: var(--wash);
+  border-radius: 8px;
+  padding: 12px;
+}
+.evidence .evState {
+  display: inline-block;
+  padding: 5px 8px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.evidence .good {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 7%, transparent);
+}
+.evidence .warn,
+.evidence .evWarning {
+  color: var(--warn);
+}
+.evidence .bad {
+  color: #ff9696;
+}
+.light .evidence .bad {
+  color: #ab2121;
+}
+.evidence dialog {
+  width: 720px;
+  overflow-wrap: anywhere;
+}
+.evidence .evStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.evidence .evStats > div,
+.evidence .evHash {
+  padding: 12px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 13px;
+}
+.evidence .evStats span {
+  display: block;
+  width: fit-content;
+  margin-top: 9px;
+}
+.evidence .evHash code {
+  display: block;
+  margin-top: 7px;
+  color: var(--text);
+  user-select: all;
+}
+.evidence dialog label {
+  display: block;
+  margin-top: 16px;
+}
+.evidence summary {
+  display: block;
+  padding: 13px 0;
+  color: var(--accent);
+  font-size: 13px;
+}
+.evidence summary:before {
+  content: '+ ';
+}
+.evidence details[open] > summary:before {
+  content: '− ';
+}
+.evidence pre {
+  white-space: pre-wrap;
+  background: var(--bg);
+  padding: 12px;
+}
+.evidence dialog td,
+.evidence dialog th {
+  white-space: normal;
+  padding: 9px;
+}
+.evidence dialog h3 {
+  margin: 18px 0 12px;
+}
+@media (max-width: 650px) {
+  .evidence .evTable table,
+  .evidence .evTable tbody,
+  .evidence .evTable td {
+    display: block;
+  }
+  .evidence .evTable thead {
+    display: none;
+  }
+  .evidence .evTable tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 14px;
+    gap: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .evidence .evTable td {
+    border: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: 0;
+  }
+  .evidence .evTable td:nth-child(n + 3):before {
+    content: attr(data-column);
+    display: block;
+    color: var(--muted);
+    margin-bottom: 5px;
+  }
+  .evidence .heading {
+    flex-wrap: wrap;
+  }
+  .evidence dialog {
+    padding: 16px;
+  }
+  .shell aside {
+    overflow-x: auto;
+    justify-content: safe space-around;
+  }
+  .shell aside button {
+    flex-shrink: 0;
+    padding-inline: 8px;
+  }
+}

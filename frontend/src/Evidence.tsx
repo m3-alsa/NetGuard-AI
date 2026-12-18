@@ -1,0 +1,493 @@
+import { useEffect, useState } from 'react'
+import { Dialog, Icon, api } from './shared'
+import type { Engagement } from './Registry'
+import './evidence.css'
+
+export type Receipt = {
+  id: string
+  engagement: string
+  number: string
+  task: string
+  taskNumber: number
+  taskName: string
+  source: string
+  operation: number
+  attempt: number
+  filename: string
+  size: number
+  sha256: string
+  captured: string
+  original: string
+  copy: string
+  reading: string
+  applied: number | null
+  attention: string
+  usable: boolean
+  version: number
+}
+type Run = {
+  number: number
+  status: string
+  started: string
+  ended?: string
+  values: Record<string, string>
+  issues: string[]
+  decision?: string
+  reason?: string
+  actor?: string
+  decided?: string
+}
+type Detail = Receipt & {
+  preview?: string
+  runs: Run[]
+  events: { time: string; actor: string; message: string }[]
+}
+type Props = {
+  rows: Receipt[]
+  jobs: Engagement[]
+  analyst: boolean
+  initial: string
+  refresh: () => Promise<void>
+  offline: boolean
+  openTask: (row: Receipt) => void
+}
+const time = (s: string) => new Date(s).toLocaleString('en-GB')
+const origin = (r: Receipt) => 'T' + r.taskNumber + ' / O' + r.operation + ' / Attempt ' + r.attempt
+
+function State({ value }: { value: string }) {
+  const tone = ['Failed', 'Blocked', 'Mismatch', 'Unavailable', 'Unreadable'].includes(value)
+    ? 'bad'
+    : value === 'Partial'
+      ? 'warn'
+      : ['Verified', 'Complete', 'Ready'].includes(value)
+        ? 'good'
+        : ''
+  return <span className={'evState ' + tone}>{value}</span>
+}
+function Comparison({ run, previous }: { run: Run; previous?: Run }) {
+  const [all, show] = useState(false)
+  const old = previous?.values || {}
+  const lines = [...new Set([...Object.keys(old), ...Object.keys(run.values)])]
+  const changes = lines.filter((k) => old[k] !== run.values[k])
+  const rows = previous
+    ? all
+      ? [...changes, ...lines.filter((k) => old[k] === run.values[k])]
+      : changes
+    : lines
+  return (
+    <>
+      <div className="evLine">
+        <h3>{previous ? 'Compare with reading ' + previous.number : 'Read values'}</h3>
+        {previous && <button onClick={() => show(!all)}>{all ? 'Changes only' : 'Show all lines'}</button>}
+      </div>
+      {previous && (
+        <p>
+          {changes.length} changed lines. Applying replaces the entire current set. Previous readings stay
+          in history.
+        </p>
+      )}
+      {rows.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th>Line</th>
+              {previous && <th>Applied</th>}
+              <th>Reading {run.number}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((k) => (
+              <tr key={k}>
+                <td>{k}</td>
+                {previous && <td>{old[k] ?? '—'}</td>}
+                <td>{run.values[k] ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  )
+}
+
+function RecordPanel({
+  row,
+  analyst,
+  openTask,
+  close,
+  refresh,
+}: {
+  row: Receipt
+  analyst: boolean
+  openTask: Props['openTask']
+  close: () => void
+  refresh: Props['refresh']
+}) {
+  const [detail, set] = useState<Detail>()
+  const [error, fail] = useState('')
+  const [reason, explain] = useState('')
+  const [busy, wait] = useState(false)
+  const [copied, copy] = useState(false)
+  const path = 'evidence/' + row.id
+  useEffect(() => {
+    let live = true
+    api<Detail>(path)
+      .then((d) => {
+        if (live) {
+          set(d)
+          explain('')
+          fail('')
+        }
+      })
+      .catch((e) => {
+        if (live) {
+          set(undefined)
+          fail(e.message)
+        }
+      })
+    return () => {
+      live = false
+    }
+  }, [path, row.version, row.original])
+  async function act(action: string) {
+    if (!detail || busy) return
+    wait(true)
+    fail('')
+    try {
+      set(await api<Detail>(path, { action, version: detail.version, reason }))
+      explain('')
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      await refresh()
+      wait(false)
+    }
+  }
+  const latest = detail?.runs[detail.runs.length - 1]
+  const applied = detail?.runs.find((r) => r.number === detail.applied)
+  const pending = latest?.decision === 'Pending'
+  const displayed = pending ? latest : applied
+  const partial = latest?.status === 'Partial'
+  const safe = detail?.original === 'Verified' && row.original === 'Verified'
+  const available = analyst && safe && detail?.reading !== 'Reading'
+  async function copyHash() {
+    try {
+      await navigator.clipboard.writeText(row.sha256)
+      copy(true)
+    } catch {
+      fail('Select the full SHA-256 value and copy it manually.')
+    }
+  }
+  return (
+    <Dialog
+      title={row.number}
+      close={() => {
+        if (!busy) close()
+      }}
+    >
+      {error && <p role="alert">{error}</p>}
+      {!detail && !error && <p>Checking original…</p>}
+      {detail && (
+        <>
+          <p>
+            {row.taskName} · {row.source}
+          </p>
+          <div className="evLine">
+            {analyst ? (
+              <button className="receiptLink" onClick={() => openTask(row)}>
+                {origin(row)} <Icon name="arrow-right" />
+              </button>
+            ) : (
+              <b>{origin(row)}</b>
+            )}
+            <span>{time(row.captured)}</span>
+          </div>
+          <div className="evStats">
+            {[
+              ['Original', detail.original],
+              ['Working copy', detail.copy],
+              ['Reading', detail.reading],
+            ].map(([label, value]) => (
+              <div key={label}>
+                {label}
+                <State value={value} />
+              </div>
+            ))}
+          </div>
+          <div className="evHash">
+            <div className="evLine">
+              <span>SHA-256 · {row.size} bytes</span>
+              <button onClick={copyHash}>{copied ? 'Copied' : 'Copy hash'}</button>
+            </div>
+            <code>{row.sha256}</code>
+          </div>
+          {!safe && (
+            <p role="alert">
+              Original integrity is not verified. All values listed here are blocked from use.
+            </p>
+          )}
+          {safe && detail.preview && (
+            <details>
+              <summary>View original · {row.filename}</summary>
+              <pre>{detail.preview}</pre>
+            </details>
+          )}
+          {detail.copy === 'Failed' && (
+            <p>
+              Copy could not be verified. Preparing it again keeps the original and the same operation
+              attempt.
+            </p>
+          )}
+          {latest?.status === 'Unreadable' && (
+            <p role="alert">No records could be read. See reading history for details.</p>
+          )}
+          {displayed && (
+            <>
+              {displayed.issues.map((issue) => (
+                <p key={issue} className="evWarning">
+                  {issue} Omitted lines are outside the accepted set.
+                </p>
+              ))}
+              <Comparison key={displayed.number} run={displayed} previous={pending ? applied : undefined} />
+            </>
+          )}
+          {available && pending && partial && (
+            <label>
+              Reason for partial acceptance
+              <input
+                maxLength={500}
+                value={reason}
+                onChange={(e) => explain(e.target.value)}
+                placeholder="Explain why the readable lines are sufficient"
+              />
+            </label>
+          )}
+          {available && (
+            <div className="evActions">
+              {detail.copy === 'Failed' ? (
+                <button className="primary" disabled={busy} onClick={() => act('prepare')}>
+                  Prepare copy
+                </button>
+              ) : (
+                <>
+                  {pending && (
+                    <>
+                      <button
+                        className="primary"
+                        disabled={busy || (partial && !reason.trim())}
+                        onClick={() => act('apply')}
+                      >
+                        {partial ? 'Accept partial reading' : 'Apply full set'}
+                      </button>
+                      <button disabled={busy} onClick={() => act('discard')}>
+                        Discard reading
+                      </button>
+                    </>
+                  )}
+                  <button disabled={busy} onClick={() => act('read')}>
+                    Read again
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+          {detail.reading === 'Reading' && <p role="status">Reading verified working copy…</p>}
+          <h3>Reading history · {detail.runs.length}</h3>
+          {latest && (
+            <p>
+              {detail.applied ? 'Applied reading #' + detail.applied : 'No reading applied'}
+              {!safe ? ' · Blocked by integrity check' : ''}
+            </p>
+          )}
+          {!latest && <p>No reading attempts yet.</p>}
+          {[...detail.runs].reverse().map((r) => (
+            <details key={r.number}>
+              <summary>
+                #{r.number} · {r.status} ·{' '}
+                {r.number === detail.applied ? 'Currently applied' : r.decision || r.status}
+              </summary>
+              <p>
+                {time(r.started)} {r.ended && ' – ' + time(r.ended)}
+              </p>
+              {r.actor && (
+                <p>
+                  {r.actor} · {r.decided && time(r.decided)} · {r.reason}
+                </p>
+              )}
+              {r.issues.map((i) => (
+                <p key={i}>{i}</p>
+              ))}
+              {Object.entries(r.values).map(([k, v]) => (
+                <p key={k}>
+                  Line {k} · {v}
+                </p>
+              ))}
+            </details>
+          ))}
+          <details>
+            <summary>Audit history · {detail.events.length}</summary>
+            {detail.events.map((e, i) => (
+              <p key={i}>
+                {time(e.time)} · {e.actor} · {e.message}
+              </p>
+            ))}
+          </details>
+        </>
+      )}
+    </Dialog>
+  )
+}
+
+export function Evidence({ rows, jobs, analyst, initial, refresh, offline, openTask }: Props) {
+  const [scope, filter] = useState(initial.startsWith('job:') ? initial.slice(4) : '')
+  const [selected, open] = useState(initial === 'All' || initial.startsWith('job:') ? '' : initial)
+  const [query, search] = useState('')
+  const [attention, focus] = useState(false)
+  const [busy, wait] = useState(false)
+  const [error, fail] = useState('')
+  const match = rows.filter(
+    (r) =>
+      (!scope || r.engagement === scope) &&
+      [r.number, r.source, r.filename, r.taskName, origin(r)]
+        .join(' ')
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  )
+  const issues = match.filter((r) => r.attention)
+  const visible = attention ? issues : match
+  const chosen = rows.find((r) => r.id === selected)
+  async function prepare(r: Receipt) {
+    wait(true)
+    fail('')
+    try {
+      await api('evidence/' + r.id, { action: 'prepare', version: r.version })
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      await refresh()
+      wait(false)
+    }
+  }
+  return (
+    <div className="evidence">
+      <div className="heading">
+        <div>
+          <h1>Evidence</h1>
+          <p>Local sample outputs · Newest first</p>
+        </div>
+        <button onClick={refresh}>
+          <Icon name="refresh-cw" />
+          Refresh
+        </button>
+      </div>
+      <div className="evLine">
+        <div className="filters">
+          <button className={!attention ? 'selected' : ''} onClick={() => focus(false)}>
+            All <b>{match.length}</b>
+          </button>
+          <button className={attention ? 'selected' : ''} onClick={() => focus(true)}>
+            {analyst ? 'Needs my attention' : 'Needs attention'} <b>{issues.length}</b>
+          </button>
+        </div>
+        <select
+          aria-label="Filter evidence by engagement"
+          value={scope}
+          onChange={(e) => filter(e.target.value)}
+        >
+          <option value="">All engagements</option>
+          {jobs
+            .filter((j) => j.status === 'Active')
+            .map((j) => (
+              <option key={j.id} value={j.id}>
+                {j.code} · {j.name}
+              </option>
+            ))}
+        </select>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <section className="evPanel">
+        <div className="bar">
+          <input
+            aria-label="Search evidence"
+            type="search"
+            placeholder="Search evidence, tasks or profiles"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+          <span>{visible.length} records</span>
+        </div>
+        <div className="evTable">
+          <table>
+            <thead>
+              <tr>
+                {['Evidence', 'Source', 'Original', 'Working copy', 'Reading', 'SHA-256'].map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <button
+                      className="receiptLink"
+                      onClick={() => {
+                        fail('')
+                        open(r.id)
+                      }}
+                    >
+                      {r.number}
+                    </button>
+                    <small>{time(r.captured)}</small>
+                  </td>
+                  <td>
+                    {r.source}
+                    <small>{origin(r)}</small>
+                  </td>
+                  <td data-column="Original">
+                    <State value={r.original} />
+                  </td>
+                  <td data-column="Working copy">
+                    <State value={r.copy} />
+                    {analyst && r.original === 'Verified' && r.copy === 'Failed' && (
+                      <button className="receiptLink" disabled={busy} onClick={() => prepare(r)}>
+                        Prepare copy
+                      </button>
+                    )}
+                  </td>
+                  <td data-column="Reading">
+                    <State value={r.reading} />
+                    {r.attention && <small className="evWarning">{r.attention}</small>}
+                    {r.applied && <small>Applied #{r.applied}</small>}
+                  </td>
+                  <td data-column="SHA-256">
+                    <code>{r.sha256.slice(0, 10)}…</code>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!visible.length && (
+          <p className="empty">
+            {offline
+              ? 'Waiting for sync'
+              : rows.length
+                ? 'No matching evidence.'
+                : 'New task outputs appear here after capture.'}
+          </p>
+        )}
+      </section>
+      {chosen && !offline && (
+        <RecordPanel
+          key={chosen.id}
+          row={chosen}
+          analyst={analyst}
+          openTask={openTask}
+          refresh={refresh}
+          close={() => open('')}
+        />
+      )}
+    </div>
+  )
+}

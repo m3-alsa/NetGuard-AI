@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { api, Activity, Dialog, Icon, Logo, type Account, type EventRow, type Prefs, type User } from './shared'
 import { SignIn } from './SignIn'
 import { Accounts } from './Accounts'
+import { Evidence, type Receipt } from './Evidence'
 import { Operations, type Queue } from './Operations'
 import { Registry, type Engagement, type Client } from './Registry'
 import { Services } from './Services'
@@ -26,7 +27,9 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   const [queue,setQueue]=useState<Queue>({items:[],profiles:[]})
   const [offline,setOffline]=useState(false)
   const [selectedTask,selectTask]=useState('')
-  const pages=manager?['Overview','Employees','Service health','Clients','Engagements']:['Overview','Activity','Engagements',...(analyst?['My operations']:[])]
+  const [receipts,setReceipts]=useState<Receipt[]>([])
+  const [source,focusSource]=useState('')
+  const pages=[...(manager?['Overview','Employees','Service health','Clients','Engagements']:['Overview','Activity','Engagements',...(analyst?['My operations']:[])]),'Evidence']
   const [page,setPage]=useState('Overview')
   const [filter,setFilter]=useState('All')
   const [jobs,setJobs]=useState<Engagement[]>([])
@@ -45,32 +48,34 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   const current=useRef(0)
   const pending=useRef(false)
   const saving=useRef(false)
-  function go(page:string,filter='All'){setFilter(filter);setPage(page)}
+  function go(page:string,filter='All'){setFilter(filter);setPage(page);focusSource('')}
   async function refresh(){
     pending.current=true
     const seq=++current.current
     try{
-      const [a,d,j,c,q]=await Promise.all([
+      const [a,d,j,c,q,ev]=await Promise.all([
         manager?api<{items:Account[]}>('accounts'):Promise.resolve({items:[]}),
         api<{events:EventRow[]}>('dashboard/'+user.role),
         api<{items:Engagement[]}>('engagements'),
         manager?api<{items:Client[]}>('clients'):Promise.resolve({items:[]}),
-        analyst?api<Queue>('tasks'):null
+        analyst?api<Queue>('tasks'):null,
+        analyst||page==='Evidence'?api<{items:Receipt[]}>('evidence'):null
       ])
       if(seq!==current.current)return
+      setReceipts((ev?.items||[]).filter(row=>j.items.some(job=>job.id===row.engagement)))
       setOffline(false);if(q)setQueue({...q,items:q.items.filter(t=>j.items.some(x=>x.id===t.engagement))})
       setJobs(j.items);setClients(c.items);setAccounts(a.items);setEvents(d.events)
       stamp(new Date().toLocaleTimeString('en-GB')); fail('')
     }catch(e){
       if(seq!==current.current)return
-      setOffline(true)
+      setReceipts([]);setOffline(true)
       if(analyst){fail('Sync unavailable. Decisions are disabled until reconnection.');return}
       setJobs([]);setClients([]);setAccounts([]);setEvents([]);stamp('');fail((e as Error).message)
     }finally{if(seq===current.current)pending.current=false}
   }
   useEffect(()=>{
     void refresh()
-    const interval=setInterval(()=>{if(!pending.current)void refresh()},page==='My operations'?3000:10000)
+    const interval=setInterval(()=>{if(!pending.current)void refresh()},page==='My operations'||page==='Evidence'?3000:10000)
     return ()=>clearInterval(interval)
   },[page])
   async function update(patch:Partial<Prefs>){
@@ -94,7 +99,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
     <aside>
       <Logo/><div className="role">{user.role}</div>
       {pages.map((p,i)=><button key={p} title={p} aria-label={p} className={page===p?'selected':''} onClick={()=>go(p)}>
-        <Icon name={['layout-dashboard',manager?'users':'history',manager?'activity':'folder',manager?'files':'list-checks','folder'][i]}/><span>{p}</span></button>)}
+        <Icon name={p==='Evidence'?'archive':['layout-dashboard',manager?'users':'history',manager?'activity':'folder',manager?'files':'list-checks','folder'][i]}/><span>{p}</span></button>)}
       <div className="spacer"/>
       <button title="Change password" aria-label="Change password" onClick={change}><Icon name="key-round"/><span>Change password</span></button>
       <button title="Sign out" aria-label="Sign out" onClick={logout}><Icon name="log-out"/><span>Sign out</span></button>
@@ -108,7 +113,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
       </nav></header>
       {error&&<p role="alert">{error}</p>}
       {page==='Service health'?<Services/>:<main>
-        {analyst&&page==='My operations'?<Operations jobs={jobs} queue={queue} initial={filter} refresh={refresh} offline={offline} updated={updated} selected={selectedTask} select={selectTask} back={()=>go('Engagements')}/>:page==='Engagements'||page==='Clients'?<Registry queue={analyst?queue:undefined} openTasks={(id,tid)=>{selectTask(tid);go('My operations',id)}} key={page} clientPage={page==='Clients'} manager={manager} jobs={jobs} clients={clients} accounts={accounts} refresh={refresh}/>:page==='Employees'?<Accounts jobs={jobs} items={accounts} initial={filter} me={user.id} refresh={refresh}/>:<>
+        {page==='Evidence'?<Evidence key={filter} jobs={jobs} rows={receipts} analyst={analyst} initial={filter} refresh={refresh} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:analyst&&page==='My operations'?<Operations source={source} evidence={id=>go('Evidence',id)} jobs={jobs} queue={queue} initial={filter} refresh={refresh} offline={offline} updated={updated} selected={selectedTask} select={selectTask} back={()=>go('Engagements')}/>:page==='Engagements'||page==='Clients'?<Registry evidence={id=>go('Evidence',id)} queue={analyst?queue:undefined} openTasks={(id,tid)=>{selectTask(tid);go('My operations',id)}} key={page} clientPage={page==='Clients'} manager={manager} jobs={jobs} clients={clients} accounts={accounts} refresh={refresh}/>:page==='Employees'?<Accounts jobs={jobs} items={accounts} initial={filter} me={user.id} refresh={refresh}/>:<>
           <div className="heading"><div><h1>{page==='Activity'?'My activity':manager?'Operations overview':user.role==='analyst'?'My workspace':'Review queue'}</h1>
             <p>{user.name} · {updated?'Updated '+updated:'Waiting for data'}</p></div>
             <div className="tools">
@@ -118,10 +123,10 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
           </div>
           {page==='Overview'&&<div className="cards">
             {visible.map(i=>{
-              const ready=manager?i<6:analyst?i<3:i===0
-              return <button key={i} disabled={!ready} onClick={()=>analyst&&i>0?go('My operations',i===2?'Running':'All'):!manager||i===4?go('Engagements'):i===5?go('Clients'):i===3?go('Service health'):go('Employees',['All','Signed in','Disabled'][i])}>
+              const ready=manager?i<6:analyst?i<3||i===4:i===0
+              return <button key={i} disabled={!ready} onClick={()=>analyst&&i===4?go('Evidence'):analyst&&i>0?go('My operations',i===2?'Running':'All'):!manager||i===4?go('Engagements'):i===5?go('Clients'):i===3?go('Service health'):go('Employees',['All','Signed in','Disabled'][i])}>
                 <Icon name={manager?glyphs[i]:['folder','list-checks','activity','files','database','archive','file-text'][i]}/>
-                {!manager&&i===0?'Assigned work':labels[i]}<strong>{ready?(i===3?'Open →':updated?(analyst&&i>0?queue.items.filter(t=>i===1||t.status==='Running').length:!manager||i===4?jobs.length:i===5?clients.length:counts[i]):'—'):'—'}</strong>
+                {!manager&&i===0?'Assigned work':labels[i]}<strong>{ready?(i===3?'Open →':updated?(analyst&&i===4?receipts.length:analyst&&i>0?queue.items.filter(t=>i===1||t.status==='Running').length:!manager||i===4?jobs.length:i===5?clients.length:counts[i]):'—'):'—'}</strong>
                 <span>{ready?'Live view':'Not connected yet'}</span>
               </button>
             })}

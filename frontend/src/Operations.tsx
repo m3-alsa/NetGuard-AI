@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { api, Dialog, Icon } from './shared'
 import type { Engagement } from './Registry'
 import './operations.css'
 
 type Profile = { id: string; source: string; name: string }
 type Attempt = {
+  evidence?: string
+  receipt?: string
   started: string
   ended?: string
   result?: number
@@ -28,6 +30,8 @@ type Task = {
 }
 export type Queue = { items: Task[]; profiles: Profile[] }
 type Props = {
+  evidence: (id: string) => void
+  source: string
   jobs: Engagement[]
   queue: Queue
   initial: string
@@ -46,13 +50,28 @@ function day(s: string) {
   return new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 }
 
-function Attempts({ op }: { op: Op }) {
+function Attempts({ op, evidence, source }: { op: Op; evidence: Props['evidence']; source: string }) {
+  const highlight = op.attempts.some((a) => a.evidence === source)
+  useEffect(() => {
+    if (source && highlight)
+      document.getElementById('attempt-' + source)?.scrollIntoView({ block: 'center' })
+  }, [source, highlight])
   function show(a: Attempt, i: number) {
     return (
-      <div key={i} className="attempt">
+      <div
+        key={i}
+        id={a.evidence ? 'attempt-' + a.evidence : undefined}
+        className={source && a.evidence === source ? 'attempt highlighted' : 'attempt'}
+      >
         <b>Attempt {i + 1}</b> · {time(a.started)}
         {a.ended && ' → ' + time(a.ended)}
         {a.result !== undefined && <p>Sample count · {a.result}</p>}
+        {a.evidence && (
+          <button className="receiptLink" onClick={() => evidence(a.evidence!)}>
+            <Icon name="archive" />
+            {a.receipt} · View evidence
+          </button>
+        )}
         {a.fault && <p className="caution">{a.fault}</p>}
         {a.decision && (
           <p>
@@ -77,6 +96,8 @@ function Attempts({ op }: { op: Op }) {
 }
 
 export function Operations({
+  source,
+  evidence,
   jobs,
   queue,
   initial,
@@ -233,6 +254,7 @@ export function Operations({
         if (!j) return null
         const open = t.id === selected
         const available = j.permission === 'Valid'
+        const copyFailed = t.operations[t.index].status === 'Copy failed'
         const actions =
           t.status === 'Ready'
             ? ['start']
@@ -241,7 +263,9 @@ export function Operations({
               : t.status === 'Paused'
                 ? ['resume']
                 : t.status === 'Needs decision'
-                  ? ['retry', 'skip']
+                  ? copyFailed
+                    ? ['skip']
+                    : ['retry', 'skip']
                   : []
         return (
           <section key={t.id} className="task">
@@ -283,7 +307,12 @@ export function Operations({
                 </div>
                 {!available && <p className="caution">Authorization {j.permission}. Read only.</p>}
                 {t.status === 'Needs decision' && (
-                  <p className="caution">Sequence stopped at O{t.index + 1}. Retry or skip to continue.</p>
+                  <p className="caution">
+                    Sequence stopped at O{t.index + 1}.{' '}
+                    {copyFailed
+                      ? 'Open the evidence to prepare its copy, or skip.'
+                      : 'Retry or skip to continue.'}
+                  </p>
                 )}
                 {t.operations.map((o, k) => (
                   <div key={k} className={'op' + (t.index === k ? ' focus' : '')}>
@@ -297,7 +326,7 @@ export function Operations({
                       </span>
                     </div>
                     <small>{o.source} · Sample v1</small>
-                    <Attempts op={o} />
+                    <Attempts op={o} evidence={evidence} source={source} />
                   </div>
                 ))}
                 <details className="log">
@@ -370,7 +399,10 @@ export function Operations({
             <div className="builder">
               <section>
                 <h3>Sample profiles · v1</h3>
-                <p>Local records only. Recovery exercise pauses on its first attempt.</p>
+                <p>
+                  Local records only. Recovery exercise pauses once. Copy interruption and Incomplete record
+                  require evidence review.
+                </p>
                 <input
                   aria-label="Search profiles"
                   placeholder="Find a profile or source"
