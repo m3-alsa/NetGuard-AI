@@ -1,0 +1,41 @@
+الكيان المنطقي,التسمية,وحدة الكتابة المقترحة,المواصفة داخل الحزمة
+User,حساب الموظف,access,docs/modules/access.md
+Client,العميل,engagements,docs/modules/engagements.md
+Engagement,التكليف,engagements,docs/modules/engagements.md
+Scope,النطاق المعتمد,engagements,docs/modules/engagements.md
+ScopeEntry,بند النطاق,engagements,docs/modules/engagements.md
+Assignment,إسناد التكليف,engagements,docs/modules/engagements.md
+Tool,الأداة,workflow,docs/modules/workflow.md
+ScanProfile,ملف الفحص,workflow,docs/modules/workflow.md
+ProfileVersion,إصدار ملف الفحص,workflow,docs/modules/workflow.md
+Task,مهمة التقييم,workflow,docs/modules/workflow.md
+Operation,العملية المرتبة,workflow,docs/modules/workflow.md
+Attempt,محاولة التنفيذ,workflow,docs/modules/workflow.md
+Evidence,الدليل الخام,evidence,docs/modules/evidence.md
+ProcessingRun,محاولة المعالجة,observations,docs/modules/observations.md
+ProcessingIssue,مشكلة معالجة,observations,docs/modules/observations.md
+Observation,المشاهدة,observations,docs/modules/observations.md
+Asset,الأصل,findings,docs/modules/findings.md
+Service,الخدمة,findings,docs/modules/findings.md
+Finding,النتيجة أو حالة التأثر,findings,docs/modules/findings.md
+FindingObservation,إسناد حالة التأثر,findings,docs/modules/findings.md
+FieldSource,إسناد الحقل وجودته,findings,docs/modules/findings.md
+Resolution,قرار الغموض أو التعارض,findings,docs/modules/findings.md
+Alternative,قيمة مرشحة,findings,docs/modules/findings.md
+KnowledgeRecord,سجل المعرفة المحلية,knowledge,docs/modules/knowledge.md
+DictionaryVersion,إصدار القاموس,knowledge,docs/modules/knowledge.md
+DictionaryEntry,تعريف أو تعيين بإصدار,knowledge,docs/modules/knowledge.md
+Suggestion,مقترح إثراء القاموس,knowledge,docs/modules/knowledge.md
+Definition,تعريف المشكلة الثابت,knowledge,docs/modules/knowledge.md
+VulnerabilityMatch,ارتباط الثغرة,knowledge,docs/modules/knowledge.md
+PriorityDecision,سجل الأولوية,assessment,docs/modules/assessment.md
+DraftVersion,إصدار المسودة,review,docs/modules/review.md
+ReviewDecision,قرار المراجعة,review,docs/modules/review.md
+Report,التقرير النهائي,review,docs/modules/review.md
+ReportVersion,إصدار التقرير,review,docs/modules/review.md
+MapSnapshot,لقطة الخريطة,review,docs/modules/review.md
+Recommendation,مقترح توصية محلي,review,docs/modules/review.md
+DraftSnapshot,لقطة المسودة الثابتة,review,docs/modules/review.md
+DraftFinding,نتيجة مثبّتة داخل اللقطة,review,docs/modules/review.md
+ReportItem,بند التقرير,review,docs/modules/review.md
+AuditEvent,حدث التدقيق,platform,docs/modules/platform.md
