@@ -1,0 +1,51 @@
+from uuid import UUID
+
+from flask import Flask, request
+
+from . import storage
+
+
+def create_app():
+    app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 1024
+
+    @app.after_request
+    def no_cache(response):
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.errorhandler(storage.dbapi.Error)
+    @app.errorhandler(OSError)
+    def unavailable(error):
+        app.logger.warning("Database unavailable (%s)", type(error).__name__)
+        return {
+            "database": "offline",
+            "worker": "unknown",
+            "code": "DB_UNAVAILABLE",
+            "message": "Cannot reach the development database.",
+        }, 503
+
+    @app.get("/api/v1/health")
+    def health():
+        return storage.snapshot()
+
+    @app.post("/api/v1/checks")
+    def submit():
+        if request.headers.get("Sec-Fetch-Site") == "cross-site":
+            return {"code": "CROSS_SITE", "message": "Use the local console."}, 403
+        body = request.get_json(silent=True)
+        try:
+            if not isinstance(body, dict) or set(body) != {"id"}:
+                raise ValueError
+            key = UUID(str(body["id"]))
+        except ValueError:
+            return {"code": "INVALID_CHECK", "message": "Expected a check UUID."}, 400
+        pending = storage.submit(key)
+        return {"id": str(key)}, 202 if pending else 200
+
+    return app
+
+
+if __name__ == "__main__":
+    storage.initialize()
+    create_app().run(host="0.0.0.0", port=5050, debug=False)

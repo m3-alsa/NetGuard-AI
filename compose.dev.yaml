@@ -1,8 +1,45 @@
+x-python: &python
+  image: netguard-dev-python:local
+  environment:
+    POSTGRES_HOST: db
+    POSTGRES_USER: ${POSTGRES_USER:?required}
+    POSTGRES_DB: ${POSTGRES_DB:?required}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+  depends_on:
+    db:
+      condition: service_healthy
+
 services:
   db:
     ports:
       - "127.0.0.1:55432:5432"
     volumes:
       - devdata:/var/lib/postgresql
+  api:
+    <<: *python
+    build: ./backend
+    ports:
+      - "127.0.0.1:5050:5050"
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:5050/api/v1/health', timeout=4)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  worker:
+    <<: *python
+    pull_policy: never
+    command: ["python","-m","netguard.worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+  ui:
+    build: ./frontend
+    environment:
+      API_TARGET: http://api:5050
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      api:
+        condition: service_healthy
 volumes:
   devdata:

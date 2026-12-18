@@ -1,0 +1,8 @@
+*
+!src/
+!public/
+!index.html
+!vite.config.mjs
+!tsconfig.json
+!package.json
+!pnpm-lock.yaml
