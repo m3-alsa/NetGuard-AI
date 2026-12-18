@@ -11,7 +11,7 @@ from uuid import uuid4
 from flask import Blueprint, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import storage
+from . import engagements, storage
 
 routes = Blueprint("access", __name__, url_prefix="/api/v1")
 COOKIE = "__Host-ng"
@@ -52,6 +52,7 @@ def initialize():
             key text PRIMARY KEY, attempts int NOT NULL, until_at timestamptz NOT NULL
           )
         """)
+        engagements.initialize(cur)
 
 
 def audit(cur, event, subject, actor=None):
@@ -141,7 +142,15 @@ def authorize():
             not in {request.host_url.rstrip("/"), os.environ.get("NG_UI_ORIGIN")}
         ):
             return error("ORIGIN", "Use the local application.", 403)
-        body = request.get_json(silent=True)
+        if request.blueprint == "engagements":
+            request.max_content_length = 32768
+        if request.endpoint == "engagements.document" and request.method == "PUT":
+            request.max_content_length = 5 * 1024 * 1024
+            if request.mimetype != "application/pdf":
+                return error("PDF", "Expected PDF.")
+            body = {}
+        else:
+            body = request.get_json(silent=True)
         if not isinstance(body, dict):
             return error("JSON", "Expected a JSON object.")
         g.body = body
@@ -167,6 +176,8 @@ def authorize():
         role = g.user["role"]
         allowed = (
             request.endpoint == "access.preferences"
+            or request.endpoint == "engagements.listing"
+            or (role == "manager" and request.blueprint == "engagements")
             or (
                 request.endpoint == "access.dashboard"
                 and request.view_args["role"] == role
@@ -376,6 +387,13 @@ def manage(uid, action):
             g.body.get("role") not in ROLES or g.body["role"] == row[1]
         ):
             return error("ROLE", "Choose a different valid role.")
+        if action == "role" and engagements.current(cur, uid):
+            return error("ASSIGNED", "Reassign current engagements first.", 409)
+        if action == "disable":
+            try:
+                engagements.disable(cur, uid, text(g.body, "substitute"))
+            except ValueError as exc:
+                return error("ASSIGNED", str(exc), 409)
         if row[0] and row[1] == "manager" and action in ("role", "disable"):
             cur.execute(
                 "SELECT id FROM account WHERE active AND role='manager' ORDER BY id FOR UPDATE"
@@ -404,7 +422,6 @@ def manage(uid, action):
                 "UPDATE account SET active=%s WHERE id=%s", (action == "enable", uid)
             )
         elif action == "role":
-            # TASK-003 must check active assignments before permitting reassignment.
             cur.execute(
                 "UPDATE account SET role=%s, ui_preferences='{}'::jsonb, recovery_digest=NULL WHERE id=%s",
                 (g.body["role"], uid),
