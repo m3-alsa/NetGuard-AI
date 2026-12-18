@@ -1,116 +1,174 @@
-﻿import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { summary, type Health, type Check } from './status'
+import { api, Activity, Dialog, Icon, Logo, type Account, type EventRow, type Prefs, type User } from './shared'
+import { SignIn } from './SignIn'
+import { Accounts } from './Accounts'
+import { Services } from './Services'
 import './style.css'
+import './access.css'
 
-function Icon({name}: {name: string}) {
-  return <i aria-hidden="true" style={{maskImage:'url(/assets/'+name+'.svg)'}}/>
+const cards={
+  manager:['Employees','Signed in','Disabled','Service health','Assignments','Clients','Delivery queue','Storage & backups'],
+  analyst:['Assigned work','Tasks','In progress','Assets & findings','Evidence','Returned drafts'],
+  reviewer:['Awaiting review','Accepted drafts','Returned drafts','Reports in progress','Verification','Conflicts','Report corrections']
+}
+const glyphs=['users','user-round','lock-keyhole','activity','folder','files','file-text','database']
+function localDate(d:Date){
+  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 }
 
-const time = (stamp: string) => new Date(stamp).toLocaleTimeString('en-GB')
-function RecordRow({row}: {row: Check}) {
-  return <details>
-    <summary>
-      <code>{row.id.slice(0,8)}</code>
-      <span className={row.completed ? 'good' : 'warn'}><Icon name={row.completed ? 'check' : 'clock'}/>{row.status}</span>
-      <code>{time(row.created)}</code>
-      <code>{row.completed ? time(row.completed) : '—'}</code>
-      <Icon name="chevron-down"/>
-    </summary>
-    <div className="detail">Request ID <code>{row.id}</code>
-      <p>{new Date(row.created).toLocaleDateString('en-GB')} · {row.completed ? 'Worker result: 6 × 7 = '+row.result : 'Waiting for a worker'}</p>
+function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>void}){
+  const manager=user.role==='manager'
+  const labels=cards[user.role]
+  const pages=manager?['Overview','Employees','Service health']:['Overview','Activity']
+  const [page,setPage]=useState('Overview')
+  const [filter,setFilter]=useState('All')
+  const [accounts,setAccounts]=useState<Account[]>([])
+  const [events,setEvents]=useState<EventRow[]>([])
+  const [prefs,save]=useState<Prefs>({
+    light:false,collapsed:false,cards:labels.map((_,i)=>i),...user.preferences
+  })
+  const [custom,show]=useState(false)
+  const [error,fail]=useState('')
+  const [period,select]=useState('Today')
+  const [from,start]=useState(localDate(new Date()))
+  const [to,end]=useState(from)
+  const [updated,stamp]=useState('')
+  const current=useRef(0)
+  const saving=useRef(false)
+  function go(page:string,filter='All'){setFilter(filter);setPage(page)}
+  async function refresh(){
+    const seq=++current.current
+    try{
+      const [a,d]=await Promise.all([
+        manager?api<{items:Account[]}>('accounts'):Promise.resolve({items:[]}),
+        api<{events:EventRow[]}>('dashboard/'+user.role)
+      ])
+      if(seq!==current.current)return
+      setAccounts(a.items);setEvents(d.events)
+      stamp(new Date().toLocaleTimeString('en-GB')); fail('')
+    }catch(e){
+      if(seq!==current.current)return
+      setAccounts([]);setEvents([]);stamp('');fail((e as Error).message)
+    }
+  }
+  useEffect(()=>{
+    void refresh()
+    const interval=setInterval(refresh,30000)
+    return ()=>clearInterval(interval)
+  },[])
+  async function update(patch:Partial<Prefs>){
+    if(saving.current)return
+    const next={...prefs,...patch}
+    saving.current=true
+    try{await api('preferences',next);save(next)}
+    catch(e){fail((e as Error).message)}finally{saving.current=false}
+  }
+  const visible=prefs.cards.filter(i=>i<labels.length)
+  const counts=[accounts.length,accounts.filter(a=>a.session).length,accounts.filter(a=>!a.active).length]
+  const since=new Date()
+  since.setHours(0,0,0,0)
+  if(period==='Week')since.setDate(since.getDate()-6)
+  if(period==='Month')since.setDate(1)
+  const until=new Date((period==='Custom'?to:localDate(new Date()))+'T00:00:00')
+  until.setDate(until.getDate()+1)
+  const lower=period==='Custom'?new Date(from+'T00:00:00'):since
+  const activity=events.filter(row=>new Date(row.time)>=lower&&new Date(row.time)<until)
+  return <div className={'page shell'+(prefs.light?' light':'')+(prefs.collapsed?' collapsed':'')}>
+    <aside>
+      <Logo/><div className="role">{user.role}</div>
+      {pages.map((p,i)=><button key={p} title={p} aria-label={p} className={page===p?'selected':''} onClick={()=>go(p)}>
+        <Icon name={['layout-dashboard',manager?'users':'history','activity'][i]}/><span>{p}</span></button>)}
+      <div className="spacer"/>
+      <button title="Change password" aria-label="Change password" onClick={change}><Icon name="key-round"/><span>Change password</span></button>
+      <button title="Sign out" aria-label="Sign out" onClick={logout}><Icon name="log-out"/><span>Sign out</span></button>
+    </aside>
+    <div className="surface">
+      <header><nav>
+        <button aria-label="Toggle sidebar" onClick={()=>update({collapsed:!prefs.collapsed})}><Icon name="panel-left"/></button>
+        <span className="cap">{user.role}</span> / <strong>{page}</strong>
+        <button className="push" aria-label="Switch theme" onClick={()=>update({light:!prefs.light})}><Icon name={prefs.light?'moon':'sun'}/></button>
+        <span className="username">{user.name}</span><div className="avatar">{user.name[0].toUpperCase()}</div>
+      </nav></header>
+      {error&&<p role="alert">{error}</p>}
+      {page==='Service health'?<Services/>:<main>
+        {page==='Employees'?<Accounts items={accounts} initial={filter} me={user.id} refresh={refresh}/>:<>
+          <div className="heading"><div><h1>{page==='Activity'?'My activity':manager?'Operations overview':user.role==='analyst'?'My workspace':'Review queue'}</h1>
+            <p>{user.name} · {updated?'Updated '+updated:'Waiting for data'}</p></div>
+            <div className="tools">
+              {page==='Overview'&&<button onClick={()=>show(true)}><Icon name="settings-2"/>Customize</button>}
+              <button onClick={refresh}><Icon name="refresh-cw"/>Refresh</button>
+            </div>
+          </div>
+          {page==='Overview'&&<div className="cards">
+            {visible.map(i=>{
+              const ready=manager&&i<4
+              return <button key={i} disabled={!ready} onClick={()=>i===3?go('Service health'):go('Employees',['All','Signed in','Disabled'][i])}>
+                <Icon name={manager?glyphs[i]:['folder','list-checks','activity','files','database','archive','file-text'][i]}/>
+                {labels[i]}<strong>{ready?(i===3?'Open →':updated?counts[i]:'—'):'—'}</strong>
+                <span>{ready?'Live view':'Not connected yet'}</span>
+              </button>
+            })}
+          </div>}
+          <section className="activity">
+            <div className="bar"><h2>Recent account activity</h2>
+              <select aria-label="Activity period" value={period} onChange={e=>select(e.target.value)}>
+                {['Today','Week','Month','Custom'].map(x=><option key={x}>{x}</option>)}
+              </select></div>
+            {period==='Custom'&&<div className="filters"><input aria-label="From" type="date" value={from} max={to} onChange={e=>start(e.target.value)}/>
+              <input aria-label="To" type="date" value={to} min={from} onChange={e=>end(e.target.value)}/></div>}
+            <Activity items={activity}/>
+            <div className="foot">Latest 30 account events · Local time</div>
+          </section>
+        </>}
+      </main>}
     </div>
-  </details>
+    {custom&&<Dialog title="Customize overview" close={()=>show(false)}>
+      {visible.map((i,k)=><div key={i} className="item"><span>{labels[i]}</span><div className="tools">
+        <button disabled={!k} aria-label={'Move up '+labels[i]} onClick={()=>{
+          const order=[...visible];order.splice(k,1);order.splice(k-1,0,i);void update({cards:order})
+        }}><Icon name="chevron-up"/></button>
+        <button onClick={()=>update({cards:visible.filter(x=>x!==i)})}>Hide</button>
+      </div></div>)}
+      {labels.map((label,i)=>!visible.includes(i)&&<div className="item" key={label}>{label}<button onClick={()=>update({cards:[...visible,i]})}>Show</button></div>)}
+      <button onClick={()=>update({cards:labels.map((_,i)=>i)})}>Restore defaults</button>
+    </Dialog>}
+  </div>
 }
 
 function App(){
-  const [light, setLight] = useState(localStorage.theme === 'light')
-  const [data, setData] = useState<Health | null | undefined>()
-  const [stamp, setStamp] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const retry = useRef<string | null>(null)
-  const sequence = useRef(0)
-
-  async function refresh(){
-    const id = ++sequence.current
-    let next: Health | null = null
-    try {
-      const response = await fetch('/api/v1/health',{ signal: AbortSignal.timeout(5000) })
-      const body = await response.json()
-      if (response.ok || body.code === 'DB_UNAVAILABLE') next = body
-    } catch { /* An offline API must not appear healthy. */ }
-    if (sequence.current !== id) return
-    setData(next)
-    setStamp(time(new Date().toISOString()))
+  const [user,setUser]=useState<User|null>()
+  const [change,setChange]=useState(false)
+  const [error,fail]=useState('')
+  function enter(next:User|null){fail('');setChange(false);setUser(next)}
+  async function logout(){
+    try{await api('logout',{});enter(null)}
+    catch{fail('Sign out could not be confirmed. Try again.')}
   }
-
   useEffect(()=>{
-    void refresh()
-    const timer = window.setInterval(refresh, 6000)
-    return () => clearInterval(timer)
-  },[])
-
-  async function run(){
-    setBusy(true)
-    setError('')
-    try {
-      retry.current ??= crypto.randomUUID()
-      const res = await fetch('/api/v1/checks', {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({id:retry.current}), signal:AbortSignal.timeout(5000)
-      })
-      if (!res.ok) throw Error()
-      retry.current = null
-      await refresh()
-      window.setTimeout(refresh, 2300)
-    } catch {
-      setError('Could not confirm submission. Retry safely with the same request ID.')
-    } finally {setBusy(false)}
-  }
-
-  const status = data === undefined ? 'Connecting…' : summary(data)
-  const ok = data?.database === 'online' && data.worker === 'online'
-  const nodes = [
-    ['monitor','Interface','React','online'],
-    ['server','API','Flask',data === undefined ? 'waiting' : data ? 'online' : 'offline'],
-    ['database','Database','PostgreSQL',data?.database ?? 'unknown'],
-    ['cpu','Worker','Python',data?.worker ?? 'unknown']
-  ]
-  return <div className={light ? 'page light' : 'page'}>
-    <header><nav>
-      <b><Icon name="shield-check"/>NetGuard <em>AI</em></b>
-      <span className="divider"/> <span className="crumb">Developer console</span>
-      <small>LOCAL DEV</small>
-      <button aria-label="Switch theme" onClick={()=>{localStorage.theme=light?'dark':'light';setLight(!light)}}><Icon name={light?'moon':'sun'}/></button>
-    </nav></header>
-    <main>
-      <div className="heading"><div><h1>Service health</h1>
-        <p>Check the local application and its background worker.</p></div>
-        <button className="primary" onClick={run} disabled={busy || !ok}><Icon name="play"/>{busy?'Submitting…':error?'Retry check':'Run check'}</button>
-      </div>
-      {error && <p role="alert">{error}</p>}
-      <section className="panel">
-        <div className="bar"><strong role="status" className={ok?'good':'warn'}><span className="dot"/>{status}</strong>
-          <button onClick={refresh} aria-label="Refresh status"><Icon name="rotate-cw"/> {stamp || 'Refresh'}</button></div>
-        <div className="nodes">
-          {nodes.map(([icon,name,tech,state])=><article key={name}>
-            <div className="symbol"><Icon name={icon}/></div>
-            <h2>{name}</h2><p>{tech}</p>
-            <span className={'state '+(state==='online' ? 'good':'warn')}>{state}</span>
-          </article>)}
-        </div>
-        <div className="foot"><Icon name="activity"/>Last worker heartbeat <code>{data?.seen ? time(data.seen) : '—'}</code></div>
-      </section>
-      <section className="log">
-        <div className="bar"><h2><Icon name="history"/>Recent checks</h2><span>Last 10 · local time</span></div>
-        {data?.checks?.length ? <>
-          <div className="columns"><span>Request</span><span>Status</span><span>Queued</span><span>Finished</span></div>
-          {data.checks.map(row=><RecordRow key={row.id} row={row}/>)}
-        </> : <div className="empty">{data?.database==='online' ? 'No checks yet. Run a check to verify the worker.':'History unavailable'}</div>}
-      </section>
-      <footer>Internal check only · Computes 6 × 7 and stores the result locally.</footer>
-    </main>
-  </div>
+    const expired=()=>enter(null)
+    async function verify(){
+      try {
+        const res=await fetch('/api/v1/session',{cache:'no-store',signal:AbortSignal.timeout(7000)})
+        if(res.status===401){expired();return}
+        if(!res.ok)throw Error()
+        const next:User=await res.json()
+        if(!user || next.id!==user.id || next.role!==user.role || next.mustChange!==user.mustChange)enter(next)
+      }catch{if(user===undefined){fail('Cannot reach the service. Reload to retry.');setUser(null)}}
+    }
+    if(user===undefined)void verify()
+    const timer=user?setInterval(verify,10000):undefined
+    window.addEventListener('expired',expired)
+    return ()=>{clearInterval(timer);window.removeEventListener('expired',expired)}
+  },[user])
+  if(user===undefined)return <div className="page"/>
+  return <>
+    {error&&<div className="banner" role="alert">{error}</div>}
+    {!user || user.mustChange || change ?
+      <div className="page"><SignIn key={user?.id||'login'} change={!!user} done={enter}
+        cancel={change?()=>setChange(false):undefined}/>
+        {user?.mustChange&&<button className="leave" onClick={logout}>Sign out</button>}</div>:
+      <Workspace key={user.id} user={user} change={()=>setChange(true)} logout={logout}/>}
+  </>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

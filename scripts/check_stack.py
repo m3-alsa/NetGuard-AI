@@ -3,20 +3,34 @@
 import argparse
 import json
 import time
-from urllib.request import Request, urlopen
+from getpass import getpass
+from http.client import HTTPConnection
 from uuid import UUID, uuid4
 
-BASE = "http://127.0.0.1:5173/api/v1/"
+session_cookie = ""
 
 
 def request(path, body=None):
-    req = Request(
-        BASE + path,
-        headers={"Content-Type": "application/json"},
-        data=json.dumps(body).encode() if body else None,
-    )
-    with urlopen(req, timeout=5) as res:
-        return res.status, json.load(res)
+    global session_cookie
+    conn = HTTPConnection("127.0.0.1", 5173, timeout=10)
+    try:
+        headers = {"Content-Type": "application/json"}
+        if session_cookie:
+            headers["Cookie"] = session_cookie
+        conn.request(
+            "GET" if body is None else "POST",
+            "/api/v1/" + path,
+            body=None if body is None else json.dumps(body),
+            headers=headers,
+        )
+        response = conn.getresponse()
+        if response.status >= 300:
+            raise RuntimeError(f"{path} failed ({response.status})")
+        if path == "login":
+            session_cookie = response.getheader("Set-Cookie").split(";", 1)[0]
+        return response.status, json.load(response) if response.status != 204 else None
+    finally:
+        conn.close()
 
 
 def check(key, expected):
@@ -52,7 +66,18 @@ if __name__ == "__main__":
     mode.add_argument("--existing", type=UUID, help="Read only, verify a recent ID")
     mode.add_argument("--offline", action="store_true", help="Expect an overdue worker")
     args = parser.parse_args()
-    check(
-        str(args.existing) if args.existing else None,
-        "offline" if args.offline else "online",
+    print("A successful login replaces the current manager session.")
+    _, user = request(
+        "login", {"username": input("Manager username: "), "password": getpass()}
     )
+    try:
+        if user["role"] != "manager" or user["mustChange"]:
+            raise SystemExit(
+                "Use a manager account after changing its temporary password."
+            )
+        check(
+            str(args.existing) if args.existing else None,
+            "offline" if args.offline else "online",
+        )
+    finally:
+        request("logout", {})

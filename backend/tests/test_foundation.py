@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import pytest
-from netguard import storage, worker
+from netguard import access, storage, worker
 from netguard.web import create_app
 
 
@@ -16,6 +16,7 @@ def test_unavailable(client, monkeypatch):
         raise OSError("private failure")
 
     monkeypatch.setattr(storage, "connect", broken)
+    client.set_cookie(access.COOKIE, "unknown")
     response = client.get("/api/v1/health")
     assert response.status_code == 503
     assert response.json["database"] == "offline"
@@ -23,7 +24,7 @@ def test_unavailable(client, monkeypatch):
 
 
 def test_invalid_request(client):
-    assert client.post("/api/v1/checks", json={"id": "bad"}).status_code == 400
+    assert client.post("/api/v1/checks", json={"id": "bad"}).status_code == 401
     assert client.post("/api/v1/checks", json=[]).status_code == 400
     assert (
         client.post(
@@ -40,6 +41,11 @@ def test_worker_roundtrip(client):
         pytest.skip("Run scripts/check_db.py to provision isolated PostgreSQL")
     storage.initialize()
     storage.initialize()
+    access.initialize()
+    password, _ = access.bootstrap()
+    client.post("/api/v1/login", json={"username": "manager", "password": password})
+    client.post("/api/v1/password", json={"current": password, "password": uuid4().hex})
+    assert client.post("/api/v1/checks", json={"id": "bad"}).status_code == 400
     assert client.get("/api/v1/health").json["worker"] == "waiting"
     payload = {"id": str(uuid4())}
     for _ in range(2):

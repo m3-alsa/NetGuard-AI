@@ -2,16 +2,24 @@ from uuid import UUID
 
 from flask import Flask, request
 
-from . import storage
+from . import access, storage
 
 
 def create_app():
     app = Flask(__name__)
-    app.config["MAX_CONTENT_LENGTH"] = 1024
+    app.config["MAX_CONTENT_LENGTH"] = 4096
+    app.register_blueprint(access.routes)
+    app.before_request(access.authorize)
+
+    @app.get("/ready")
+    def ready():
+        return "", 204
 
     @app.after_request
     def no_cache(response):
         response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
         return response
 
     @app.errorhandler(storage.dbapi.Error)
@@ -48,4 +56,5 @@ def create_app():
 
 if __name__ == "__main__":
     storage.initialize()
+    access.initialize()
     create_app().run(host="0.0.0.0", port=5050, debug=False)

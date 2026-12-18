@@ -2,6 +2,7 @@ x-python: &python
   image: netguard-dev-python:local
   environment:
     POSTGRES_HOST: db
+    NG_UI_ORIGIN: http://127.0.0.1:5173
     POSTGRES_USER: ${POSTGRES_USER:?required}
     POSTGRES_DB: ${POSTGRES_DB:?required}
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
@@ -21,7 +22,7 @@ services:
     ports:
       - "127.0.0.1:5050:5050"
     healthcheck:
-      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:5050/api/v1/health', timeout=4)"]
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:5050/ready', timeout=4)"]
       interval: 5s
       timeout: 5s
       retries: 12
