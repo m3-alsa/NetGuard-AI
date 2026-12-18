@@ -1,21 +1,54 @@
-# NetGuard AI · مستودع الانطلاق
-[حالة المشروع](docs/development/PROGRESS.md) · [تعليمات Codex](AGENTS.md) · [الفهرس](docs/index.md) · [خطة 25 يوماً](docs/traceability.md) · [العينة](tests/fixtures/demo.json)
+# NetGuard AI · بيئة التطوير المحلية
 
-افتح هذا المجلد نفسه في Codex. لبدء اليوم الأول أرسل «استأنف من PROGRESS.md ونفذ TASK-001 وفق التعليمات، واختبرها وحدّث السجل». هذه حزمة تجهيز حتى 18 ديسمبر 2026. ملفات التطبيق تبدأ غداً.
+[حالة المشروع](docs/development/PROGRESS.md) · [تعليمات Codex](AGENTS.md) · [المواصفات](docs/index.md) · [التتبع](docs/traceability.md) · [العينة](tests/fixtures/demo.json)
 
-## إعداد جهاز آخر
-استخدم Git وPython 3.12 وuv 0.14.0 وNode 26.8.1 وpnpm 12.6.0 وDocker بمحرك Linux وCompose. هذه إصدارات التحضير، واختبار بناء التطبيق يثبت خط الأساس النهائي. تحتاج أول عملية تنزيل للاتصال أو مخزن حزم مسبق. شغّل الأوامر من الجذر. عند فتح ZIP مستقل أنشئ مستودعاً محلياً فقط إذا لم يكن المجلد نسخة Git.
+## تشغيل TASK-001
+
+استخدم Docker بمحرك Linux وCompose من جذر المستودع. عند غياب .env فقط انسخ .env.example إليه واضبط POSTGRES_PASSWORD بقيمة محلية فريدة قبل أول تشغيل. لا ترفع .env إلى Git. تجنب تغيير بيانات الدخول لوحدة تخزين مهيأة. يتطلب البناء الأول اتصالاً لتنزيل الصور والتبعيات.
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait
+```
+
+افتح [لوحة الخدمات](http://127.0.0.1:5173) واضغط **Run check**. تطلب الواجهة من Flask حفظ فحص حسابي واحد في PostgreSQL. يستخرج العامل النتيجة 42 ويثبتها في المعاملة نفسها. وسّع صفاً لرؤية معرّف الطلب والنتيجة. تعرض الصفحة آخر عشر عمليات وتتحقق من الحالة كل ست ثوان. بعد عشر ثوان بلا نبض يعرض الخادم غياب العامل. هذه واجهة تطوير محلية بلا حسابات. لا تعرض المنافذ على الشبكة.
+
+|الخدمة|العنوان أو السلوك|
+|---|---|
+|React وVite|127.0.0.1:5173 ويمرر /api إلى Flask|
+|Flask|127.0.0.1:5050، الحالة GET /api/v1/health وإضافة الفحص POST /api/v1/checks بجسم JSON يضم id من نوع UUID فقط|
+|PostgreSQL 18|127.0.0.1:55432، تحفظ بيانات التطوير في devdata|
+|العامل|حزمة Python مشتركة بلا منفذ إضافي|
+
+عند إرسال المعرّف ذاته تعود 202 إذا كان السجل قيد الانتظار و200 بعد اكتماله. يحفظ الاختبار أثراً واحداً في قاعدة البيانات. هذه الخاصية تخص الفحص الحسابي المحلي فقط. يعيد الخادم 503 عند تعذر الاتصال بقاعدة البيانات. لا تستخدم هذا الخادم التطويري للنشر.
+
+أعد أمر البناء أعلاه بعد تعديل المصدر. للإيقاف مع الاحتفاظ ببيانات التطوير استخدم الأمر التالي.
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml down
+```
+
+## فحوص المطور على Windows
+
+بيئة التحقق Python 3.12 وuv 0.14.0 وNode 26.8.1 وpnpm 12.6.0. يمكن استخدام ../.ng-prep/uv/bin/uv.exe على جهاز التحضير. في Linux استبدل pnpm.cmd بـ pnpm ومسار مفسر البيئة بـ backend/.venv/bin/python.
+
 ```powershell
 python scripts/check_ready.py
 uv sync --directory backend --locked
 pnpm.cmd --dir frontend install --frozen-lockfile --ignore-scripts
+pnpm.cmd --dir frontend test
+pnpm.cmd --dir frontend build
+backend/.venv/Scripts/ruff.exe check backend/netguard backend/tests scripts/check_db.py scripts/check_stack.py
 backend/.venv/Scripts/python.exe scripts/check_db.py
+python scripts/check_stack.py
 ```
-على جهاز التحضير يمكن استبدال uv بالمسار ../.ng-prep/uv/bin/uv.exe. في Linux استخدم pnpm وbackend/.venv/bin/python. يفحص check_db قاعدة مؤقتة على منفذ محلي عشوائي ويغلقها. لا تخلط ملفات Compose الخاصة بالاختبار والتطوير.
-## قاعدة التطوير
-انسخ .env.example إلى .env عند عدم وجوده، واضبط كلمة مرور محلية فريدة دون رفعها. يبدأ الأمر التالي خدمة db فقط ويربطها على 127.0.0.1:55432. تحفظ البيانات في وحدة تخزين التطوير.
-```sh
-docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db
-docker compose -f compose.yaml -f compose.dev.yaml down
+
+ينشئ check_db قاعدة مؤقتة منفصلة ويفحصها ويجري pytest ثم يغلقها. لا تجمع تكويني التطوير والاختبار. يتطلب check_stack تشغيل خدمات التطوير ويكرر الطلب نفسه. أعد تشغيل الخدمات ثم استخدم python scripts/check_stack.py --existing UUID بالمعرف المطبوع ما دام ضمن آخر عشرة. لا يحذف الاختبار سجلات التطوير.
+
+اختبار المتصفح الاختياري يتطلب Edge وplaywright-core 1.66.0 في مسار وحدات Node. على جهاز التحضير فقط يمكن استخدام المسار التالي. في جهاز آخر عيّن NODE_PATH إلى مجلد node_modules الذي يحتوي أداة الاختبار.
+
+```powershell
+$env:NODE_PATH=(Resolve-Path ../.ng69/node_modules).Path
+node tests/e2e/foundation.cjs
 ```
-استعمل اسم مشروع مختلفاً لكل بيئة. يمنع استخدام بيانات حقيقية. أوامر تشغيل الواجهة والخادم والعامل تأتي مع TASK-001. لا تشغّل نموذج HTML المجمد كبديل عن التطبيق.
+
+[نتائج التحقق](docs/development/TASK-001.md) · [المكونات المحلية وتراخيصها](docs/third-party.md)
