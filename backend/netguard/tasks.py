@@ -6,7 +6,7 @@ from uuid import UUID
 
 from flask import Blueprint, g
 
-from . import storage
+from . import evidence, storage
 from .engagements import clean, invalid, period
 
 routes = Blueprint("tasks", __name__, url_prefix="/api/v1/tasks")
@@ -15,6 +15,8 @@ profiles = {
     "labels": ("Asset list", "Count unique labels"),
     "summary": ("Review notes", "Count notes"),
     "missing": ("Review notes", "Recovery exercise"),
+    "copy": ("Asset list", "Copy interruption"),
+    "partial": ("Review notes", "Incomplete record"),
 }
 samples = {
     "Asset list": ["Desktop", "Printer", "Desktop"],
@@ -178,6 +180,8 @@ def decide(tid):
         }.get(t["status"], []):
             return invalid("State changed. Refresh and review before continuing.", 409)
         op = t["operations"][t["index"]]
+        if op["status"] == "Copy failed" and action == "retry":
+            return invalid("Prepare the existing evidence copy instead.", 409)
         message = f"O{t['index'] + 1} · {action}"
         if action in ("skip", "retry"):
             try:
@@ -250,8 +254,16 @@ def tick(cur):
             record(t, f"O{t['index'] + 1} · " + last["fault"])
         else:
             rows = samples[op["source"]]
-            last["result"] = len(set(rows)) if op["profile"] == "labels" else len(rows)
-            op["status"] = "Completed"
-            record(t, f"O{t['index'] + 1} · Completed")
-            advance(t)
+            if op["profile"] == "labels":
+                rows = list(dict.fromkeys(rows))
+            last["result"] = len(rows)
+            if evidence.capture(cur, t, rows):
+                op["status"] = "Completed"
+                record(t, f"O{t['index'] + 1} · Completed")
+                advance(t)
+            else:
+                op["status"] = "Copy failed"
+                last["fault"] = "Working copy unavailable"
+                t["status"] = "Needs decision"
+                record(t, "Copy failed · " + last["receipt"])
     persist(cur, t)

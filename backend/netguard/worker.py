@@ -3,7 +3,7 @@
 import logging
 import time
 
-from . import storage, tasks
+from . import evidence, storage, tasks
 
 
 def tick():
@@ -21,6 +21,7 @@ def tick():
             ) RETURNING id
         """)
         processed = cur.fetchone() is not None
+        evidence.tick(cur)
         tasks.tick(cur)
         return processed
 

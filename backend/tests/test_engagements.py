@@ -1,10 +1,8 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-import pytest
 from netguard import engagements as eng
 from netguard import storage
-from netguard.web import create_app
 
 
 def test_boundaries():
@@ -24,35 +22,6 @@ def test_boundaries():
         assert eng.allowed(data, "192.0.2.4", at) is expected
         assert not eng.allowed(data, "192.0.2.5", at)
         assert not eng.allowed(data, "198.51.100.1", at)
-
-
-@pytest.fixture
-def team():
-    if not storage.is_test():
-        pytest.skip("Use scripts/check_db.py")
-    from netguard import access
-
-    access.initialize()
-    app = create_app()
-
-    def actor(role):
-        uid = str(uuid4())
-        token = uuid4().hex
-        with storage.transaction() as cur:
-            cur.execute(
-                """INSERT INTO account(id,login,employee,display_name,role,password_hash,must_change,session_digest,session_expiry)
-              VALUES(%s,%s,%s,%s,%s,'!',false,%s,now()+interval '1 hour')""",
-                (uid, uid, uid, role, role, access.digest(token)),
-            )
-        client = app.test_client()
-        client.set_cookie(access.COOKIE, token)
-        return uid, client
-
-    _, manager = actor("manager")
-    aid, a = actor("analyst")
-    bid, b = actor("analyst")
-    rid, r = actor("reviewer")
-    return manager, aid, a, bid, b, rid, r
 
 
 def test_s1(team):
@@ -206,6 +175,11 @@ def test_s2(team):
     (t,) = read(a)
     assert t["status"] == "Needs decision" and t == read(a)[0]
     assert [op["profile"] for op in t["operations"]] == payload["operations"]
+    # Each output contains the records counted by its own operation.
+    for op in t["operations"][:2]:
+        attempt = op["attempts"][0]
+        receipt = a.get("/api/v1/evidence/" + attempt["evidence"]).json
+        assert len(receipt["preview"].splitlines()) == attempt["result"]
     assert act(a, t, "skip", reason="Other").status_code == 400
     change = {"role": "analyst", "user": bid, "reason": "Transfer", "version": 2}
     assert manager.post(url + "/assign", json=change).status_code == 200

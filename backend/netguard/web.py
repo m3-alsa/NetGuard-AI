@@ -2,7 +2,7 @@ from uuid import UUID
 
 from flask import Flask, request
 
-from . import access, engagements, storage, tasks
+from . import access, engagements, evidence, storage, tasks
 
 
 def create_app():
@@ -10,6 +10,7 @@ def create_app():
     app.config["MAX_CONTENT_LENGTH"] = 4096
     app.register_blueprint(access.routes)
     app.register_blueprint(tasks.routes)
+    app.register_blueprint(evidence.routes)
     app.register_blueprint(engagements.routes)
     app.before_request(access.authorize)
 
