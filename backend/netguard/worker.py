@@ -3,7 +3,7 @@
 import logging
 import time
 
-from . import storage
+from . import storage, tasks
 
 
 def tick():
@@ -20,7 +20,9 @@ def tick():
                 ORDER BY created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
             ) RETURNING id
         """)
-        return cur.fetchone() is not None
+        processed = cur.fetchone() is not None
+        tasks.tick(cur)
+        return processed
 
 
 if __name__ == "__main__":

@@ -1,0 +1,257 @@
+"""Ordered local sample processing. No external inputs, commands or hosts."""
+
+import json
+from datetime import UTC, datetime
+from uuid import UUID
+
+from flask import Blueprint, g
+
+from . import storage
+from .engagements import clean, invalid, period
+
+routes = Blueprint("tasks", __name__, url_prefix="/api/v1/tasks")
+profiles = {
+    "inventory": ("Asset list", "Count records"),
+    "labels": ("Asset list", "Count unique labels"),
+    "summary": ("Review notes", "Count notes"),
+    "missing": ("Review notes", "Recovery exercise"),
+}
+samples = {
+    "Asset list": ["Desktop", "Printer", "Desktop"],
+    "Review notes": ["Check owner", "Confirm location"],
+}
+
+
+def initialize(cur):
+    cur.execute("""CREATE TABLE IF NOT EXISTS analyst_task(
+      id uuid PRIMARY KEY, engagement_id uuid REFERENCES engagement NOT NULL,
+      number integer NOT NULL, creator uuid NOT NULL REFERENCES account,
+      state jsonb NOT NULL, updated timestamptz NOT NULL DEFAULT now(),
+      UNIQUE(engagement_id,number))""")
+
+
+def now():
+    return datetime.now(UTC).isoformat()
+
+
+def record(t, message, actor="Worker", uid=None):
+    t["version"] += 1
+    t["updated"] = now()
+    t["events"].append(
+        {"actor": actor, "user": uid, "time": t["updated"], "message": message}
+    )
+
+
+def persist(cur, t):
+    cur.execute(
+        "UPDATE analyst_task SET state=%s, updated=clock_timestamp() WHERE id=%s",
+        (json.dumps(t), t["id"]),
+    )
+
+
+@routes.get("")
+def listing():
+    with storage.transaction() as cur:
+        cur.execute(
+            """SELECT t.state FROM analyst_task t JOIN assignment a USING(engagement_id)
+           WHERE a.role='analyst' AND a.user_id=%s AND a.end_at IS NULL
+           ORDER BY CASE t.state->>'status' WHEN 'Needs decision' THEN 0 WHEN 'Running' THEN 1 ELSE 2 END, t.updated DESC""",
+            (g.user["id"],),
+        )
+        return {
+            "items": [row[0] for row in cur.fetchall()],
+            "profiles": [
+                {"id": k, "source": v[0], "name": v[1]} for k, v in profiles.items()
+            ],
+        }
+
+
+def authorized(cur, eid):
+    cur.execute(
+        """SELECT e.data FROM engagement e JOIN assignment a ON a.engagement_id=e.id
+     JOIN account u ON a.user_id=u.id WHERE e.id=%s AND a.role='analyst' AND a.end_at IS NULL
+     AND u.id=%s AND u.active AND u.role='analyst' AND u.session_digest=%s AND u.session_expiry>now()
+     AND e.approved IS NOT NULL FOR UPDATE OF e,a""",
+        (eid, g.user["id"], g.key),
+    )
+    row = cur.fetchone()
+    if not row:
+        return invalid("Assignment unavailable.", 404)
+    if period(row[0], datetime.now(UTC)) != "Valid":
+        return invalid("Authorization is not current.", 403)
+
+
+@routes.post("")
+def create():
+    try:
+        fields = clean(g.body, ["name", "description", "engagement", "id"])
+        eid = UUID(fields["engagement"])
+        tid = UUID(fields["id"])
+    except ValueError:
+        return invalid("Check engagement, task ID and text fields.")
+    ops = g.body.get("operations")
+    if (
+        not fields["name"]
+        or len(fields["name"]) > 90
+        or not isinstance(ops, list)
+        or not 1 <= len(ops) <= 20
+        or not all(isinstance(p, str) and p in profiles for p in ops)
+    ):
+        return invalid("Use a name and 1–20 available sample profiles.")
+    with storage.transaction() as cur:
+        denied = authorized(cur, eid)
+        if denied:
+            return denied
+        cur.execute(
+            "SELECT coalesce(max(number),0)+1 FROM analyst_task WHERE engagement_id=%s",
+            (eid,),
+        )
+        uid = g.user["id"]
+        t = {
+            **fields,
+            "number": cur.fetchone()[0],
+            "creator": uid,
+            "createdBy": g.user["name"],
+            "status": "Ready",
+            "version": 0,
+            "index": 0,
+            "events": [],
+            "operations": [
+                {
+                    "profile": p,
+                    "source": profiles[p][0],
+                    "name": profiles[p][1],
+                    "status": "Waiting",
+                    "attempts": [],
+                }
+                for p in ops
+            ],
+        }
+        record(t, "Task saved", g.user["name"], uid)
+        cur.execute(
+            """INSERT INTO analyst_task(id,engagement_id,number,creator,state)
+         VALUES(%s,%s,%s,%s,%s) ON CONFLICT(id) DO NOTHING RETURNING id""",
+            (tid, eid, t["number"], uid, json.dumps(t)),
+        )
+        if cur.fetchone():
+            return t, 201
+        cur.execute(
+            "SELECT state FROM analyst_task WHERE id=%s AND engagement_id=%s AND creator=%s",
+            (tid, eid, uid),
+        )
+        row = cur.fetchone()
+        if (
+            row
+            and all(row[0][k] == v for k, v in fields.items())
+            and [x["profile"] for x in row[0]["operations"]] == ops
+        ):
+            return row[0]
+        return invalid("Task ID already used.", 409)
+
+
+def advance(t):
+    if t["index"] + 1 == len(t["operations"]):
+        t["status"] = "Completed"
+    else:
+        t["index"] += 1
+        t["status"] = "Running"
+
+
+@routes.post("/<uuid:tid>")
+def decide(tid):
+    with storage.transaction() as cur:
+        cur.execute("SELECT engagement_id FROM analyst_task WHERE id=%s", (tid,))
+        row = cur.fetchone()
+        if not row:
+            return invalid("Assignment unavailable.", 404)
+        denied = authorized(cur, row[0])
+        if denied:
+            return denied
+        cur.execute("SELECT state FROM analyst_task WHERE id=%s FOR UPDATE", (tid,))
+        t = cur.fetchone()[0]
+        action = g.body.get("action")
+        if t["version"] != g.body.get("version") or action not in {
+            "Ready": ["start"],
+            "Running": ["pause"],
+            "Paused": ["resume"],
+            "Needs decision": ["retry", "skip"],
+        }.get(t["status"], []):
+            return invalid("State changed. Refresh and review before continuing.", 409)
+        op = t["operations"][t["index"]]
+        message = f"O{t['index'] + 1} · {action}"
+        if action in ("skip", "retry"):
+            try:
+                fields = clean(g.body, ["reason", "note"])
+            except ValueError:
+                return invalid("Invalid reason.")
+            reason = fields["reason"]
+            if reason not in ("Input restored", "Coverage accepted", "Other") or (
+                reason == "Other" and not fields["note"]
+            ):
+                return invalid("Choose a reason and explain Other.")
+            message += " · " + reason + " " + fields["note"]
+            op["attempts"][-1]["decision"] = {
+                **fields,
+                "action": action,
+                "user": g.user["id"],
+                "actor": g.user["name"],
+                "time": now(),
+            }
+            if action == "skip":
+                op["status"] = "Skipped"
+                advance(t)
+            else:
+                op["status"] = "Waiting"
+                t["status"] = "Running"
+        else:
+            t["status"] = "Paused" if action == "pause" else "Running"
+        record(t, message, g.user["name"], g.user["id"])
+        persist(cur, t)
+        return t
+
+
+def tick(cur):
+    # Lock the engagement before the task, matching the HTTP decision path.
+    cur.execute("""SELECT e.id,e.data FROM engagement e JOIN analyst_task t ON e.id=t.engagement_id
+     WHERE t.state->>'status'='Running' ORDER BY t.updated LIMIT 1 FOR UPDATE OF e SKIP LOCKED""")
+    row = cur.fetchone()
+    if not row:
+        return
+    eid, data = row
+    cur.execute(
+        """SELECT state FROM analyst_task WHERE engagement_id=%s AND state->>'status'='Running'
+      ORDER BY updated LIMIT 1 FOR UPDATE""",
+        (eid,),
+    )
+    row = cur.fetchone()
+    if not row:
+        return
+    t = row[0]
+    cur.execute(
+        "SELECT 1 FROM assignment WHERE engagement_id=%s AND role='analyst' AND end_at IS NULL FOR SHARE",
+        (eid,),
+    )
+    op = t["operations"][t["index"]]
+    attempts = op["attempts"]
+    if not cur.fetchone() or period(data, datetime.now(UTC)) != "Valid":
+        t["status"] = "Paused"
+        record(t, "Authorization expired or analyst unassigned")
+    elif op["status"] == "Waiting":
+        attempts.append({"started": now()})
+        op["status"] = "Processing"
+        record(t, f"O{t['index'] + 1} · Attempt {len(attempts)} started")
+    else:
+        last = attempts[-1]
+        last["ended"] = now()
+        if op["profile"] == "missing" and len(attempts) == 1:
+            last["fault"] = "Sample unavailable on first attempt"
+            t["status"] = "Needs decision"
+            op["status"] = "Blocked"
+            record(t, f"O{t['index'] + 1} · " + last["fault"])
+        else:
+            rows = samples[op["source"]]
+            last["result"] = len(set(rows)) if op["profile"] == "labels" else len(rows)
+            op["status"] = "Completed"
+            record(t, f"O{t['index'] + 1} · Completed")
+            advance(t)
+    persist(cur, t)
