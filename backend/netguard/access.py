@@ -11,7 +11,7 @@ from uuid import uuid4
 from flask import Blueprint, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import assets, engagements, evidence, storage, tasks
+from . import assets, engagements, evidence, knowledge, storage, tasks
 
 routes = Blueprint("access", __name__, url_prefix="/api/v1")
 COOKIE = "__Host-ng"
@@ -56,6 +56,7 @@ def initialize():
         tasks.initialize(cur)
         evidence.initialize(cur)
         assets.initialize(cur)
+        knowledge.initialize(cur)
 
 
 def audit(cur, event, subject, actor=None):
@@ -145,6 +146,8 @@ def authorize():
             not in {request.host_url.rstrip("/"), os.environ.get("NG_UI_ORIGIN")}
         ):
             return error("ORIGIN", "Use the local application.", 403)
+        if request.blueprint == "knowledge":
+            request.max_content_length = 140000
         if request.blueprint == "engagements":
             request.max_content_length = 32768
         if request.endpoint == "engagements.document" and request.method == "PUT":
@@ -189,7 +192,7 @@ def authorize():
                 and (role == "analyst" or request.method == "GET")
             )
             or (role == "analyst" and request.blueprint == "tasks")
-            or (role == "manager" and request.blueprint == "engagements")
+            or (role == "manager" and request.blueprint in ("engagements", "knowledge"))
             or (
                 request.endpoint == "access.dashboard"
                 and request.view_args["role"] == role

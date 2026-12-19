@@ -6,7 +6,7 @@ from collections import defaultdict
 
 from flask import Blueprint, g, request
 
-from . import asset_samples, evidence, storage
+from . import asset_samples, evidence, knowledge, storage
 from .engagements import invalid
 from .observations import valid_record
 
@@ -161,9 +161,6 @@ def project(cur, eid, lock):
         (eid,),
     )
     for serial, key, mode, value, reason, basis, actor, at in cur.fetchall():
-        item = data["fields"].get(key) or data["cases"].get(key)
-        if item is None:
-            continue
         entry = {
             "id": serial,
             "actor": actor,
@@ -172,6 +169,12 @@ def project(cur, eid, lock):
             "value": value,
             "reason": reason,
         }
+        if mode == "importance" and key in data["assets"]:
+            data["assets"][key]["importance"] = entry
+            continue
+        item = data["fields"].get(key) or data["cases"].get(key)
+        if item is None:
+            continue
         item["history"].append(entry)
         if "options" in item:
             item["reopened"] = basis != item["options"]
@@ -182,6 +185,7 @@ def project(cur, eid, lock):
             )
         elif mode == "confirm" and basis == case_basis(item) and not item["blocked"]:
             item["status"] = "Confirmed"
+    knowledge.enrich(cur, eid, data)
     # Optimistic concurrency token over the entire visible comparison.
     data["revision"] = hashlib.sha256(
         json.dumps(data, sort_keys=True).encode()
@@ -203,8 +207,23 @@ def validate(data, body):
         isinstance(x, str) and "\x00" not in x for x in (target, mode, value, reason)
     ):
         return None
+    if mode == "refresh" and not reason:
+        reason = "Knowledge refresh"
     if not reason.strip() or len(reason) > 500:
         return None
+    if (
+        mode == "importance"
+        and target in data["assets"]
+        and value in ("High", "Normal", "Low")
+    ):
+        return {"asset": target}
+    if (
+        mode == "refresh"
+        and target == ""
+        and value == ""
+        and data["knowledge"]["latest"] > data["knowledge"]["version"]
+    ):
+        return data["knowledge"]
     if target in data["fields"]:
         options = data["fields"][target]["options"]
         verified = [
@@ -259,6 +278,8 @@ def inventory(eid):
         if data["revision"] != body.get("revision"):
             return invalid("Data changed. Reload and review before confirming.", 409)
         basis = validate(data, body)
+        if basis and body.get("mode") == "refresh":
+            knowledge.repin(cur, eid, basis["latest"])
         if not basis:
             return invalid("Check the decision, supporting sources and reason.")
         cur.execute(
@@ -266,10 +287,10 @@ def inventory(eid):
            VALUES(%s,%s,%s,%s,%s,%s,%s)""",
             (
                 eid,
-                body["target"],
+                body.get("target", ""),
                 body["mode"],
                 body.get("value", ""),
-                body["reason"].strip(),
+                body.get("reason", "Knowledge refresh").strip(),
                 json.dumps(basis),
                 g.user["id"],
             ),
