@@ -122,6 +122,7 @@ export function Operations({
   const [note, explain] = useState('')
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
+  const demo = ['atlas','ownership','records'].flatMap(id=>queue.profiles.filter(p=>p.id===id))
   const job = jobs.find((j) => j.id === scope)
   const current = queue.items.find((t) => t.id === decision?.task.id)
   const rows = queue.items.filter(
@@ -399,6 +400,8 @@ export function Operations({
             <div className="builder">
               <section>
                 <h3>Sample profiles · v1</h3>
+                  <button className="receiptLink" disabled={demo.length!==3||ops.length>17}
+                   onClick={()=>{setOps([...ops,...demo]);remember(undefined)}}>Add asset review · 3 operations</button>
                 <p>
                   Local records only. Recovery exercise pauses once. Copy interruption and Incomplete record
                   require evidence review.

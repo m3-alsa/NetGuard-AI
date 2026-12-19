@@ -110,7 +110,7 @@ function Comparison({ run, previous }: { run: Run; previous?: Run }) {
   )
 }
 
-function RecordPanel({
+export function RecordPanel({
   row,
   analyst,
   openTask,
@@ -159,8 +159,9 @@ function RecordPanel({
     } catch (e) {
       fail((e as Error).message)
     } finally {
-      await refresh()
+      // The decision request has finished. A slow list refresh must not block closing.
       wait(false)
+      await refresh()
     }
   }
   const latest = detail?.runs[detail.runs.length - 1]

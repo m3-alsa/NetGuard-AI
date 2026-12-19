@@ -1,0 +1,139 @@
+.inventory {
+  overflow-wrap: anywhere;
+}
+.inventory .inventoryGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+.inventory .ibox {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 22px;
+  background: var(--panel);
+  margin: 16px 0;
+}
+.inventory .ibox h2 {
+  font-size: 18px;
+  margin: 0 0 16px;
+}
+.inventory .ibox h3 {
+  margin: 20px 0 10px;
+}
+.inventory .scroll {
+  overflow-x: auto;
+}
+.inventory .node {
+  background: var(--bg);
+  border-color: var(--line);
+  padding: 13px;
+  text-align: left;
+  font-weight: 600;
+  white-space: normal;
+}
+.inventory .node.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.inventory .edge {
+  padding: 32px 12px;
+  margin-top: 22px;
+  background: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.inventory .wire {
+  flex: 1;
+  height: 2px;
+  background: var(--accent);
+  min-width: 18px;
+}
+.inventory .edge .cites {
+  justify-content: center;
+  margin-top: 12px;
+}
+.inventory .cites,
+.inventory .alternative {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.inventory .cites button,
+.inventory .textLink {
+  color: var(--accent);
+  font-size: 12px;
+  padding: 6px 5px;
+}
+.inventory .cites button {
+  font-family: Mono, monospace;
+}
+.inventory .service,
+.inventory .alternative {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+.inventory .service strong {
+  margin-bottom: 8px;
+}
+.inventory .alternative > button {
+  margin-left: auto;
+  background: var(--wash);
+  color: var(--accent);
+}
+.inventory .warning,
+.inventory .cites .warning {
+  color: var(--warn);
+}
+.inventory .ibox summary {
+  display: block;
+  padding: 10px 0;
+  color: var(--accent);
+  font-size: 13px;
+}
+.inventory .ibox summary:before {
+  content: '+ ';
+}
+.inventory .ibox details[open] summary:before {
+  content: '− ';
+}
+.inventory select,
+.inventory input {
+  max-width: 100%;
+}
+.inventory .heading {
+  flex-wrap: wrap;
+}
+.inventory .tabs {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+}
+.inventory input[type='search'] {
+  width: min(100%, 330px);
+}
+@media (max-width: 1050px) {
+  .inventory .inventoryGrid {
+    display: block;
+  }
+}
+@media (max-width: 600px) {
+  .inventory .ibox {
+    padding: 13px;
+  }
+  .inventory .node {
+    padding: 9px;
+    font-size: 12px;
+  }
+  .inventory .node i {
+    display: none;
+  }
+  .inventory .edge {
+    padding: 22px 6px;
+  }
+  .inventory .heading {
+    align-items: start;
+    flex-direction: column;
+  }
+}
