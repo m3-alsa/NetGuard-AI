@@ -10,7 +10,7 @@ from docx import Document
 from docx.opc.constants import RELATIONSHIP_TYPE
 from flask import Blueprint, g
 
-from . import engagements, review, storage
+from . import engagements, notices, review, storage
 from .engagements import invalid
 
 routes = Blueprint("delivery", __name__, url_prefix="/api/v1")
@@ -166,7 +166,13 @@ def details(kind, info, now):
         data[key] = value.strip()
     if kind == "Delivered":
         try:
-            at = datetime.fromisoformat(data["delivered"])
+            # The workstation and container clocks can differ. Explicit historic times
+            # still require the approval bound and a timezone.
+            at = (
+                now
+                if data["delivered"] == "now"
+                else datetime.fromisoformat(data["delivered"])
+            )
             if (
                 not at.tzinfo
                 or not datetime.fromisoformat(info["approved"]) <= at <= now
@@ -247,5 +253,12 @@ def record(eid, kind):
                 json.dumps(detail),
             ),
         )
+        if kind == "Under correction":
+            notices.notify(
+                cur, eid, "reviewer", "Report correction requested", "Drafts"
+            )
+        elif kind == "Closed":
+            for role in ("reviewer", "analyst"):
+                notices.notify(cur, eid, role, "Engagement closed", "Engagements")
         engagements.event(cur, eid, f"Report v{info['edition']} · {kind}")
         return {"recorded": True}, 200 if kind == "Closed" else 201

@@ -1,0 +1,199 @@
+.platform {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.platform .heading,
+.platform .tabs,
+.platform .actions,
+.platform .bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.platform .heading,
+.platform .bar {
+  justify-content: space-between;
+}
+.platform .tabs {
+  padding: 8px 0 16px;
+}
+.platform .ibox,
+.platform.ibox {
+  padding: 22px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  min-width: 0;
+}
+.platform h3 {
+  font-size: 14px;
+  margin: 22px 0 8px;
+}
+.platform input,
+.platform select {
+  max-width: 100%;
+  min-width: 0;
+}
+.platform label {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.platform form label {
+  max-width: 240px;
+  margin: 22px 0;
+}
+.platform .logFilters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 22px;
+}
+.platform label.check {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+}
+.platform label.check input {
+  width: auto;
+}
+.platform details,
+.noticeRow {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.platform summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: 10px;
+  cursor: pointer;
+  padding: 8px 0;
+  font-size: 14px;
+}
+.platform summary span:first-child {
+  color: var(--accent);
+}
+.platform time,
+.noticeRow button > span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.platform a {
+  color: var(--accent);
+}
+.platform pre {
+  max-height: 340px;
+  overflow: auto;
+  background: var(--bg);
+  padding: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.apiGrid {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 1.6fr);
+  gap: 20px;
+  align-items: start;
+}
+.apiGrid .ops {
+  max-height: 60vh;
+  overflow: auto;
+}
+.apiGrid h3 {
+  text-transform: capitalize;
+  color: var(--muted);
+}
+.apiGrid .ops button {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  font-family: monospace;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.readings {
+  margin: 20px 0;
+}
+.bell {
+  position: relative;
+  padding: 7px;
+  overflow: visible;
+}
+.bell span {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 17px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--panel);
+  font-size: 11px;
+  padding: 2px;
+}
+.noticeRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.noticeRow button:first-child {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  white-space: normal;
+}
+.urgent strong {
+  color: var(--warn);
+}
+.unreadDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+@media (max-width: 760px) {
+  .apiGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .apiGrid .ops {
+    max-height: 240px;
+  }
+  .platform summary {
+    grid-template-columns: 1fr;
+  }
+  .platform .ibox {
+    padding: 14px;
+  }
+  .shell nav .noticeRow button:first-child {
+    display: grid;
+  }
+  .shell nav dialog button:first-child {
+    display: flex;
+  }
+}
+@media (max-width: 600px) {
+  .shell aside {
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+  .shell aside button {
+    flex: none;
+  }
+  .shell nav .cap {
+    display: none;
+  }
+  .shell nav > strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .shell nav .push {
+    padding: 6px;
+  }
+}

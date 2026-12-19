@@ -45,6 +45,7 @@ export function Delivery({ initial, refresh }: { initial: string; refresh: () =>
   const [query, search] = useState('')
   const [action, open] = useState<Action>()
   const [error, fail] = useState('')
+  const [manualTime, setManualTime] = useState(false)
   const [busy, wait] = useState(false)
   const [loading, load] = useState(true)
   const seq = useRef(0)
@@ -114,7 +115,7 @@ export function Delivery({ initial, refresh }: { initial: string; refresh: () =>
         await api(path(active.id) + '/delivery', {
           ...payload,
           ...values,
-          delivered: new Date(String(values.delivered)).toISOString(),
+          delivered: manualTime ? new Date(String(values.delivered)).toISOString() : 'now',
         })
       else await api(path(active.id) + '/request-correction', { ...payload, ...values })
       open(undefined)
@@ -200,7 +201,13 @@ export function Delivery({ initial, refresh }: { initial: string; refresh: () =>
             {active.closed && <p>Closed · {date(active.closed)} · Assessment locked</p>}
             <div className="controls">
               {active.status === stages[0] && (
-                <button className="primary" onClick={() => open('Record delivery')}>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setManualTime(false)
+                    open('Record delivery')
+                  }}
+                >
                   Record delivery
                 </button>
               )}
@@ -278,15 +285,27 @@ export function Delivery({ initial, refresh }: { initial: string; refresh: () =>
               <>
                 <p>Record an external handoff. This does not send a file or close the engagement.</p>
                 <label>
-                  Delivered at
-                  <input
-                    type="datetime-local"
-                    required
-                    name="delivered"
-                    step="any"
-                    defaultValue={localTime()}
-                  />
+                  Delivery time
+                  <select
+                    value={manualTime ? 'manual' : 'now'}
+                    onChange={(e) => setManualTime(e.target.value === 'manual')}
+                  >
+                    <option value="now">Now · server time at confirmation</option>
+                    <option value="manual">Enter an earlier handoff time</option>
+                  </select>
                 </label>
+                {manualTime && (
+                  <label>
+                    Delivered at · local time
+                    <input
+                      type="datetime-local"
+                      required
+                      name="delivered"
+                      step="any"
+                      defaultValue={localTime()}
+                    />
+                  </label>
+                )}
                 <label>
                   Delivery method
                   <input required name="method" maxLength={120} />

@@ -125,11 +125,13 @@ export function Acceptance({
 }
 
 export function Report({
+  correctionPending,
   draftId,
   id,
   snapshot,
   refresh,
 }: {
+  correctionPending: boolean
   id: string
   draftId: string
   snapshot: Snapshot
@@ -154,6 +156,28 @@ export function Report({
   useEffect(() => {
     void load().catch((e) => fail(e.message))
   }, [path])
+  // A new request changes only the banner. Keep local edits and the submitted
+  // snapshot mounted when the manager or reviewer changes delivery status.
+  const needsRequest = correctionPending && !!state && !state.request && !busy
+  useEffect(() => {
+    if (!needsRequest) return
+    let live = true
+    api<State>(path)
+      .then((next) => {
+        if (live && next.request)
+          set((previous) =>
+            previous && previous.version === next.version
+              ? { ...previous, request: next.request }
+              : previous,
+          )
+      })
+      .catch((e) => {
+        if (live) fail(e.message)
+      })
+    return () => {
+      live = false
+    }
+  }, [path, needsRequest])
   if (!state || !working) return <p role="status">{error || 'Loading report…'}</p>
   const { brand, approved, judgments } = state
   if (state.closed && !state.request)
@@ -177,7 +201,7 @@ export function Report({
       show(false)
       explain('')
       await load()
-      void refresh()
+      await refresh()
       tell(approve ? 'Word document approved.' : 'Working copy saved.')
     } catch (e) {
       show(false)

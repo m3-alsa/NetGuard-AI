@@ -34,6 +34,7 @@ export type Engagement = {
 }
 import type { Queue } from './Operations'
 type Props = {
+  initial:string
   queue?:Queue
   reports:(id:string)=>void
   drafts:(id:string)=>void
@@ -69,10 +70,10 @@ function date(t: string) {
   return t ? new Date(t).toLocaleString('en-GB') : '—'
 }
 
-export function Registry({ reports,drafts,assets,evidence,queue,openTasks,clientPage, manager, jobs, clients, accounts, refresh }: Props) {
+export function Registry({ initial,reports,drafts,assets,evidence,queue,openTasks,clientPage, manager, jobs, clients, accounts, refresh }: Props) {
   const [query, search] = useState('')
   const [filter, setFilter] = useState('All')
-  const [selected, pick] = useState('')
+  const [selected, pick] = useState(initial==='All'?'':initial)
   const [profile, open] = useState('')
   const [tab, view] = useState('Overview')
   const [adding, add] = useState(false)

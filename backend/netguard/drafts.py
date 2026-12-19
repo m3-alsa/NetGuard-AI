@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from flask import Blueprint, g, request
 
-from . import asset_samples, assets, evidence, review, storage
+from . import asset_samples, assets, console, evidence, notices, review, storage
 from .engagements import invalid
 
 routes = Blueprint(
@@ -237,6 +237,8 @@ def listing(eid):
                 json.dumps(data),
             ),
         )
+        console.record(cur, "Draft submitted", eid)
+        notices.notify(cur, eid, "reviewer", "Draft submitted", "Drafts")
         return {"id": str(uid)}, 201
 
 
@@ -299,4 +301,6 @@ def detail(eid, did):
             VALUES(%s,%s,%s,%s,%s)""",
             (did, reviewer["id"], reviewer["name"], reason.strip(), json.dumps(notes)),
         )
+        console.record(cur, "Draft returned", eid)
+        notices.notify(cur, eid, "analyst", "Draft returned", "Drafts")
         return {"id": str(did)}, 201

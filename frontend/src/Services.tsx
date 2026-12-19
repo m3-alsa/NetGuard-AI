@@ -91,6 +91,13 @@ export function Services(){
         </div>
         <div className="foot"><Icon name="activity"/>Last worker heartbeat <code>{data?.seen ? time(data.seen) : '—'}</code></div>
       </section>
+      {data?.components&&<section className="platform ibox readings">
+       <div className="bar"><h2>Component details</h2><span>{data.checked&&time(data.checked)}</span></div>
+       <p>API environment · CPU {data.cpu==null?'Unknown':data.cpu+'%'} · Memory {data.memory==null?'Unknown':data.memory+'%'}</p>
+       <p>Application volume · {data.disk?((data.disk.free/2**30).toFixed(1)+' GiB free of '+(data.disk.total/2**30).toFixed(1)+' GiB · Alert at '+data.disk.warning+'%'):'Unknown'} · Database {data.dbBytes==null?'Unknown':(data.dbBytes/2**20).toFixed(1)+' MiB'}</p>
+       {data.components.map(c=><details key={c.name}><summary><span>{c.name}</span><span>{c.optional?'Optional':'Core'}</span><span>{c.status}</span></summary>
+       <p>Version · {c.version}</p><p>{c.reason}</p></details>)}
+      </section>}
       <section className="log">
         <div className="bar"><h2><Icon name="history"/>Recent checks</h2><span>Last 10 · local time</span></div>
         {data?.checks?.length ? <>

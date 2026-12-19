@@ -7,7 +7,7 @@ from io import BytesIO
 from flask import Blueprint, g, request, send_file
 from PIL import Image
 
-from . import assistance, drafts, review, storage, word
+from . import assistance, console, drafts, notices, review, storage, word
 from .engagements import invalid
 
 routes = Blueprint("reports", __name__, url_prefix="/api/v1")
@@ -43,6 +43,7 @@ def template():
             "UPDATE report_template SET settings=%s WHERE singleton",
             (json.dumps(body),),
         )
+        console.record(cur, "Report template updated", category="System")
         return body
 
 
@@ -195,6 +196,13 @@ def save(eid):
                 """UPDATE report SET document=%s,digest=%s,approved=clock_timestamp(),
                 approved_by=%s,working=%s,saved=clock_timestamp(),version=version+1 WHERE engagement_id=%s""",
                 (raw, digest, g.user["id"], json.dumps(state["working"]), eid),
+            )
+            notices.notify(cur, eid, "manager", "Report ready for delivery", "Reports")
+            console.record(
+                cur,
+                "Report corrected" if state["approved"] else "Report approved",
+                eid,
+                sensitive=True,
             )
         return {"version": state["version"] + 1}
 

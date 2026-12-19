@@ -13,6 +13,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import (
     assets,
+    console,
     delivery,
     drafts,
     engagements,
@@ -25,7 +26,6 @@ from . import (
 
 routes = Blueprint("access", __name__, url_prefix="/api/v1")
 COOKIE = "__Host-ng"
-LIFETIME = 8 * 3600
 ROLES = ("manager", "analyst", "reviewer")
 HASH = "scrypt:32768:8:3"
 DUMMY = generate_password_hash(secrets.token_urlsafe(24), method=HASH)
@@ -70,6 +70,7 @@ def initialize():
         drafts.initialize(cur)
         review.initialize(cur)
         delivery.initialize(cur)
+        console.initialize(cur)
 
 
 def audit(cur, event, subject, actor=None):
@@ -163,6 +164,8 @@ def authorize():
             request.max_content_length = (
                 420000 if request.endpoint == "reports.template" else 64000
             )
+        if request.endpoint == "console.export":
+            request.max_content_length = 512000
         if request.blueprint == "knowledge":
             request.max_content_length = 140000
         if request.blueprint in ("engagements", "drafts"):
@@ -200,6 +203,8 @@ def authorize():
         allowed = (
             request.endpoint == "access.preferences"
             or request.endpoint == "engagements.listing"
+            or request.blueprint == "notices"
+            or (role == "manager" and request.blueprint in ("console", "explorer"))
             or (request.blueprint == "delivery" and role == "manager")
             or (
                 request.blueprint == "reports"
@@ -252,6 +257,7 @@ def authorize():
 
 
 def rotate(cur, uid, entering):
+    lifetime = console.settings(cur)["sessions"]["value"] * 3600
     token = secrets.token_urlsafe(32)
     cur.execute(
         """UPDATE account SET session_digest=%s,
@@ -259,7 +265,7 @@ def rotate(cur, uid, entering):
         last_login=CASE WHEN %s THEN now() ELSE last_login END
         WHERE id=%s RETURNING """
         + COLUMNS,
-        (digest(token), LIFETIME, entering, uid),
+        (digest(token), lifetime, entering, uid),
     )
     response = jsonify(identity(cur.fetchone()))
     response.set_cookie(
@@ -269,7 +275,7 @@ def rotate(cur, uid, entering):
         httponly=True,
         samesite="Strict",
         path="/",
-        max_age=LIFETIME,
+        max_age=lifetime,
     )
     return response
 
@@ -484,6 +490,16 @@ def manage(uid, action):
             "UPDATE account SET session_digest=NULL,session_expiry=NULL WHERE id=%s",
             (uid,),
         )
+        if action in ("role", "disable", "enable"):
+            before = row[1] if action == "role" else row[0]
+            after = g.body["role"] if action == "role" else action == "enable"
+            console.record(
+                cur,
+                "Account role" if action == "role" else "Account active",
+                detail={"subject": str(uid), "before": before, "after": after},
+                category="System",
+                sensitive=True,
+            )
         audit(cur, action, uid, g.user["id"])
     return result
 

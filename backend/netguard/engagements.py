@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from flask import Blueprint, g, request, send_file
 
-from . import storage
+from . import console, notices, storage
 
 routes = Blueprint("engagements", __name__, url_prefix="/api/v1")
 roles = ("analyst", "reviewer")
@@ -193,6 +193,8 @@ def assign(cur, eid, role, uid, reason):
             "INSERT INTO assignment(id,engagement_id,user_id,role) VALUES(%s,%s,%s,%s)",
             (uuid4(), eid, uid, role),
         )
+        notices.notify(cur, eid, role, "Assignment received", "Engagements")
+    g.invalidate = True
     event(cur, eid, role.title() + " → " + name + " · " + reason)
 
 
@@ -234,6 +236,7 @@ def create_client():
             "INSERT INTO client(id,profile,creator) VALUES(%s,%s,%s)",
             (cid, json.dumps(profile), g.user["id"]),
         )
+        console.record(cur, "Client created")
     return {"id": str(cid)}, 201
 
 
@@ -245,6 +248,7 @@ def archive(cid):
         )
         if not cur.rowcount:
             return invalid("Client not available.", 409)
+        console.record(cur, "Client archived")
     return {"saved": True}
 
 

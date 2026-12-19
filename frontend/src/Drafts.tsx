@@ -206,11 +206,7 @@ export function Drafts(props: Props) {
         </details>
       )}
       {job && !props.offline ? (
-        <Workspace
-          key={job.id + job.status + (job.status === 'Closed' ? job.deliveryStatus : '')}
-          {...props}
-          initial={job.id}
-        />
+        <Workspace key={job.id + job.status} {...props} initial={job.id} />
       ) : (
         <p>No available engagement.</p>
       )}
@@ -407,7 +403,15 @@ function Workspace(props: Props) {
         />
       )}
       {!analyst && version?.accepted && (
-        <Report id={initial} draftId={version.id} snapshot={s} refresh={refresh} />
+        <Report
+          id={initial}
+          draftId={version.id}
+          snapshot={s}
+          refresh={refresh}
+          correctionPending={props.jobs.some(
+            (j) => j.id === initial && j.deliveryStatus === 'Under correction',
+          )}
+        />
       )}
       {decision && (
         <section className="ibox returned">

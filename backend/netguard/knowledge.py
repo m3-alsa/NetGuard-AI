@@ -6,7 +6,7 @@ import re
 
 from flask import Blueprint, g, request
 
-from . import storage
+from . import console, storage
 from .engagements import invalid
 
 routes = Blueprint("knowledge", __name__)
@@ -162,6 +162,7 @@ def library():
                 g.user["id"],
             ),
         )
+        console.record(cur,"Knowledge published",detail={"before":version,"after":version+1})
         return {"version": version + 1}
 
 

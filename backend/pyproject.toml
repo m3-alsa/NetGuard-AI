@@ -6,7 +6,9 @@ dependencies = [
     "flask>=3.1,<4",
     "pg8000>=1.31,<2",
     "pillow>=12,<14",
+    "psutil>=7,<8",
     "python-docx>=1.2,<2",
+    "simple-websocket>=1.1,<2",
 ]
 
 [dependency-groups]

@@ -6,7 +6,7 @@ from collections import defaultdict
 
 from flask import Blueprint, g, request
 
-from . import asset_samples, evidence, knowledge, storage
+from . import asset_samples, console, evidence, knowledge, storage
 from .engagements import invalid
 from .observations import valid_record
 
@@ -300,4 +300,5 @@ def inventory(eid):
                 g.user["id"],
             ),
         )
+        console.record(cur,"Asset decision",eid,detail={"mode":body["mode"]})
         return project(cur, eid, False)

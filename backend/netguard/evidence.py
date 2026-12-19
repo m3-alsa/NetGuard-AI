@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from flask import Blueprint, g
 
-from . import storage
+from . import console, storage
 from .engagements import invalid, period
 
 routes = Blueprint("evidence", __name__, url_prefix="/api/v1/evidence")
@@ -329,4 +329,5 @@ def decide(evid):
             save(cur, state, None)
         else:
             return invalid("Action unavailable.", 409)
+        console.record(cur,"Evidence "+action,state["engagement"])
         return view(state, original, expected)

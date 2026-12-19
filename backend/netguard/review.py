@@ -2,7 +2,7 @@
 
 import json
 
-from . import evidence, knowledge
+from . import console, evidence, knowledge, notices
 from .engagements import invalid
 
 
@@ -105,4 +105,6 @@ def accept(cur, eid, did, snapshot, reviewer, body):
             json.dumps(working),
         ),
     )
+    console.record(cur,"Draft accepted",eid)
+    notices.notify(cur,eid,"analyst","Draft accepted","Drafts")
     return {"id": str(did), "accepted": True}, 201

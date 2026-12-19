@@ -6,9 +6,9 @@ module.exports=async function checkFoundation(p){
  const submitted = await response;
  assert.equal(submitted.status(),202);
  const id = submitted.request().postDataJSON().id;
- await p.locator('summary').first().getByText(id.slice(0,8)).waitFor({timeout:10000});
- await p.locator('summary').first().getByText('completed').waitFor({timeout:11000})
- await p.locator('summary').first().click();
+ await p.locator('.log summary').first().getByText(id.slice(0,8)).waitFor({timeout:10000});
+ await p.locator('.log summary').first().getByText('completed').waitFor({timeout:11000})
+ await p.locator('.log summary').first().click();
  await p.getByText(/Worker result: 6 × 7 = 42/).first().waitFor();
  assert.equal(await p.locator('.detail code').first().textContent(),id);
  console.log('PASS desktop',await p.locator('.detail code').first().textContent());

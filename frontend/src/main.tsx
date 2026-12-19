@@ -1,3 +1,5 @@
+import {Audit, Explorer, SettingsPanel} from './Console'
+import {useInbox} from './Notifications'
 import {Delivery} from './Delivery'
 import {Template} from './Report'
 import {Drafts} from './Drafts'
@@ -16,7 +18,7 @@ import './style.css'
 import './access.css'
 
 const cards={
-  manager:['Employees','Signed in','Disabled','Service health','Assignments','Clients','Delivery queue','Storage & backups'],
+  manager:['Employees','Signed in','Disabled','Service health','Assignments','Clients','Delivery queue','System settings'],
   analyst:['Assigned work','Tasks','In progress','Assets & findings','Evidence','Returned drafts'],
   reviewer:['Assigned work','Accepted drafts','Returned drafts','Reports in progress','Verification','Conflicts','Report corrections']
 }
@@ -34,7 +36,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   const [selectedTask,selectTask]=useState('')
   const [receipts,setReceipts]=useState<Receipt[]>([])
   const [source,focusSource]=useState('')
-  const pages=[...(manager?['Overview','Employees','Service health','Clients','Engagements']:['Overview','Activity','Engagements',...(analyst?['My operations']:[])]),'Evidence','Assets',...(manager?['Knowledge','Reports','Report template']:['Drafts'])]
+  const pages=[...(manager?['Overview','Employees','Service health','Clients','Engagements']:['Overview','Activity','Engagements',...(analyst?['My operations']:[])]),'Evidence','Assets',...(manager?['Knowledge','Reports','Report template','Settings','Activity log','API Explorer']:['Drafts'])]
   const [page,setPage]=useState('Overview')
   const [filter,setFilter]=useState('All')
   const [jobs,setJobs]=useState<Engagement[]>([])
@@ -45,6 +47,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
     light:false,collapsed:false,cards:labels.map((_,i)=>i),...user.preferences
   })
   const [custom,show]=useState(false)
+  const [personal,accountMenu]=useState(false)
   const [error,fail]=useState('')
   const [period,select]=useState('Today')
   const [from,start]=useState(localDate(new Date()))
@@ -54,6 +57,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   const pending=useRef(false)
   const saving=useRef(false)
   function go(page:string,filter='All'){setFilter(filter);setPage(page);focusSource('')}
+  const inbox=useInbox(go)
   async function refresh(){
     pending.current=true
     const seq=++current.current
@@ -104,7 +108,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
     <aside>
       <Logo/><div className="role">{user.role}</div>
       {pages.map((p,i)=><button key={p} title={p} aria-label={p} className={page===p?'selected':''} onClick={()=>go(p)}>
-        <Icon name={p==='Drafts'||p==='Reports'||p==='Report template'?'file-text':p==='Assets'||p==='Knowledge'?'database':p==='Evidence'?'archive':['layout-dashboard',manager?'users':'history',manager?'activity':'folder',manager?'files':'list-checks','folder'][i]}/><span>{p}</span></button>)}
+        <Icon name={p==='Settings'?'settings-2':p==='Activity log'?'history':p==='API Explorer'?'server':p==='Drafts'||p==='Reports'||p==='Report template'?'file-text':p==='Assets'||p==='Knowledge'?'database':p==='Evidence'?'archive':['layout-dashboard',manager?'users':'history',manager?'activity':'folder',manager?'files':'list-checks','folder'][i]}/><span>{p}</span></button>)}
       <div className="spacer"/>
       <button title="Change password" aria-label="Change password" onClick={change}><Icon name="key-round"/><span>Change password</span></button>
       <button title="Sign out" aria-label="Sign out" onClick={logout}><Icon name="log-out"/><span>Sign out</span></button>
@@ -114,11 +118,16 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
         <button aria-label="Toggle sidebar" onClick={()=>update({collapsed:!prefs.collapsed})}><Icon name="panel-left"/></button>
         <span className="cap">{user.role}</span> / <strong>{page}</strong>
         <button className="push" aria-label="Switch theme" onClick={()=>update({light:!prefs.light})}><Icon name={prefs.light?'moon':'sun'}/></button>
-        <span className="username">{user.name}</span><div className="avatar">{user.name[0].toUpperCase()}</div>
+        {inbox.bell}
+        <span className="username">{user.name}</span><button className="avatar" aria-label="Personal preferences" onClick={()=>accountMenu(true)}>{user.name[0].toUpperCase()}</button>
       </nav></header>
       {error&&<p role="alert">{error}</p>}
       {page==='Service health'?<Services/>:<main>
-        {!manager&&page==='Drafts'?<Drafts jobs={jobs} initial={filter} analyst={analyst} offline={offline} refresh={refresh} receipts={receipts} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:manager&&page==='Reports'?<Delivery key={filter} initial={filter} refresh={refresh}/>:manager&&page==='Report template'?<Template/>:manager&&page==='Knowledge'?<Knowledge/>:page==='Assets'?<Assets receipts={receipts} key={filter} initial={filter} jobs={jobs} analyst={analyst} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:page==='Evidence'?<Evidence key={filter} jobs={jobs} rows={receipts} analyst={analyst} initial={filter} refresh={refresh} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:analyst&&page==='My operations'?<Operations source={source} evidence={id=>go('Evidence',id)} jobs={jobs} queue={queue} initial={filter} refresh={refresh} offline={offline} updated={updated} selected={selectedTask} select={selectTask} back={()=>go('Engagements')}/>:page==='Engagements'||page==='Clients'?<Registry reports={id=>go('Reports',id)} drafts={id=>go('Drafts',id)} assets={id=>go('Assets',id)} evidence={id=>go('Evidence',id)} queue={analyst?queue:undefined} openTasks={(id,tid)=>{selectTask(tid);go('My operations',id)}} key={page} clientPage={page==='Clients'} manager={manager} jobs={jobs} clients={clients} accounts={accounts} refresh={refresh}/>:page==='Employees'?<Accounts jobs={jobs} items={accounts} initial={filter} me={user.id} refresh={refresh}/>:<>
+        {page==='Notifications'?inbox.page:
+         manager&&page==='Settings'?<SettingsPanel go={go}/>:
+         manager&&page==='Activity log'?<Audit go={go}/>:
+         manager&&page==='API Explorer'?<Explorer go={go}/>:
+         !manager&&page==='Drafts'?<Drafts key={filter} jobs={jobs} initial={filter} analyst={analyst} offline={offline} refresh={refresh} receipts={receipts} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:manager&&page==='Reports'?<Delivery key={filter} initial={filter} refresh={refresh}/>:manager&&page==='Report template'?<Template/>:manager&&page==='Knowledge'?<Knowledge/>:page==='Assets'?<Assets receipts={receipts} key={filter} initial={filter} jobs={jobs} analyst={analyst} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:page==='Evidence'?<Evidence key={filter} jobs={jobs} rows={receipts} analyst={analyst} initial={filter} refresh={refresh} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:analyst&&page==='My operations'?<Operations source={source} evidence={id=>go('Evidence',id)} jobs={jobs} queue={queue} initial={filter} refresh={refresh} offline={offline} updated={updated} selected={selectedTask} select={selectTask} back={()=>go('Engagements')}/>:page==='Engagements'||page==='Clients'?<Registry initial={filter} reports={id=>go('Reports',id)} drafts={id=>go('Drafts',id)} assets={id=>go('Assets',id)} evidence={id=>go('Evidence',id)} queue={analyst?queue:undefined} openTasks={(id,tid)=>{selectTask(tid);go('My operations',id)}} key={page+filter} clientPage={page==='Clients'} manager={manager} jobs={jobs} clients={clients} accounts={accounts} refresh={refresh}/>:page==='Employees'?<Accounts jobs={jobs} items={accounts} initial={filter} me={user.id} refresh={refresh}/>:<>
           <div className="heading"><div><h1>{page==='Activity'?'My activity':manager?'Operations overview':user.role==='analyst'?'My workspace':'Review queue'}</h1>
             <p>{user.name} · {updated?'Updated '+updated:'Waiting for data'}</p></div>
             <div className="tools">
@@ -128,10 +137,10 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
           </div>
           {page==='Overview'&&<div className="cards">
             {visible.map(i=>{
-              const ready=manager?i<6:analyst?i<5:i===0
-              return <button key={i} disabled={!ready} onClick={()=>analyst&&i===3?go('Assets'):analyst&&i===4?go('Evidence'):analyst&&i>0?go('My operations',i===2?'Running':'All'):!manager||i===4?go('Engagements'):i===5?go('Clients'):i===3?go('Service health'):go('Employees',['All','Signed in','Disabled'][i])}>
+              const ready=manager?true:analyst?i<5:i===0
+              return <button key={i} disabled={!ready} onClick={()=>manager&&i===7?go('Settings'):manager&&i===6?go('Reports'):analyst&&i===3?go('Assets'):analyst&&i===4?go('Evidence'):analyst&&i>0?go('My operations',i===2?'Running':'All'):!manager||i===4?go('Engagements'):i===5?go('Clients'):i===3?go('Service health'):go('Employees',['All','Signed in','Disabled'][i])}>
                 <Icon name={manager?glyphs[i]:['folder','list-checks','activity','files','database','archive','file-text'][i]}/>
-                {!manager&&i===0?'Assigned work':labels[i]}<strong>{ready?(i===3?'Open →':updated?(analyst&&i===4?receipts.length:analyst&&i>0?queue.items.filter(t=>i===1||t.status==='Running').length:!manager||i===4?jobs.filter(j=>j.status!=='Closed').length:i===5?clients.length:counts[i]):'—'):'—'}</strong>
+                {!manager&&i===0?'Assigned work':labels[i]}<strong>{ready?(i===3||manager&&i===7?'Open →':manager&&i===6?jobs.filter(j=>j.deliveryStatus==='Ready for delivery').length:updated?(analyst&&i===4?receipts.length:analyst&&i>0?queue.items.filter(t=>i===1||t.status==='Running').length:!manager||i===4?jobs.filter(j=>j.status!=='Closed').length:i===5?clients.length:counts[i]):'—'):'—'}</strong>
                 <span>{ready?'Live view':'Not connected yet'}</span>
               </button>
             })}
@@ -149,6 +158,12 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
         </>}
       </main>}
     </div>
+    {personal&&<Dialog title="Personal preferences" close={()=>accountMenu(false)}>
+      <p>{user.name} · {user.role}</p>
+      <button onClick={()=>update({light:!prefs.light})}>Theme · {prefs.light?'Light':'Dark'}</button>
+      <button onClick={()=>update({collapsed:!prefs.collapsed})}>Sidebar · {prefs.collapsed?'Collapsed':'Expanded'}</button>
+      <button onClick={()=>{accountMenu(false);show(true)}}>Customize overview</button>
+    </Dialog>}
     {custom&&<Dialog title="Customize overview" close={()=>show(false)}>
       {visible.map((i,k)=><div key={i} className="item"><span>{labels[i]}</span><div className="tools">
         <button disabled={!k} aria-label={'Move up '+labels[i]} onClick={()=>{

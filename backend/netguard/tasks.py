@@ -6,7 +6,7 @@ from uuid import UUID
 
 from flask import Blueprint, g
 
-from . import asset_samples, evidence, storage
+from . import asset_samples, console, evidence, storage
 from .engagements import clean, invalid, period
 
 routes = Blueprint("tasks", __name__, url_prefix="/api/v1/tasks")
@@ -47,6 +47,13 @@ def record(t, message, actor="Worker", uid=None):
 
 
 def persist(cur, t):
+    console.record(
+        cur,
+        "Task " + t["status"],
+        t["engagement"],
+        category="Background" if not t["events"][-1].get("user") else "Audit",
+        detail={"task": t["number"]},
+    )
     cur.execute(
         "UPDATE analyst_task SET state=%s, updated=clock_timestamp() WHERE id=%s",
         (json.dumps(t), t["id"]),
@@ -138,6 +145,7 @@ def create():
             (tid, eid, t["number"], uid, json.dumps(t)),
         )
         if cur.fetchone():
+            console.record(cur, "Task saved", eid)
             return t, 201
         cur.execute(
             "SELECT state FROM analyst_task WHERE id=%s AND engagement_id=%s AND creator=%s",

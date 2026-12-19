@@ -5,11 +5,14 @@ from flask import Flask, request
 from . import (
     access,
     assets,
+    console,
     delivery,
     drafts,
     engagements,
     evidence,
+    explorer,
     knowledge,
+    notices,
     reports,
     storage,
     tasks,
@@ -19,6 +22,10 @@ from . import (
 def create_app():
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 4096
+    notices.init(app)
+    app.register_blueprint(console.routes)
+    app.register_blueprint(explorer.routes)
+    app.register_blueprint(notices.routes)
     app.register_blueprint(assets.routes)
     app.register_blueprint(delivery.routes)
     app.register_blueprint(drafts.routes)
@@ -54,7 +61,7 @@ def create_app():
 
     @app.get("/api/v1/health")
     def health():
-        return storage.snapshot()
+        return console.health()
 
     @app.post("/api/v1/checks")
     def submit():

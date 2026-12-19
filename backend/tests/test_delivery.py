@@ -80,7 +80,16 @@ def test_delivery_cycle(team, prepared):
             ).status_code
             == 400
         )
-    assert manager.post(delivery, json=proof(info)).status_code == 201
+    assert (
+        manager.post(delivery, json={**proof(info), "delivered": "now"}).status_code
+        == 201
+    )
+    recorded = manager.get(report + "/preview").json["events"][0]
+    assert (
+        datetime.fromisoformat(info["approved"])
+        <= datetime.fromisoformat(recorded["detail"]["delivered"])
+        <= datetime.fromisoformat(recorded["time"])
+    )
     assert manager.post(delivery, json=proof(info)).status_code == 409
     assert manager.get(url).json["status"] == "Active"
     assert manager.post(close, json={**confirm, "confirm": False}).status_code == 400
