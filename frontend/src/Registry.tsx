@@ -4,6 +4,7 @@ import './registry.css'
 
 export type Client = Record<string, string>
 export type Engagement = {
+  draft?:{number:number;returned:boolean;notes:number}|null
   id: string
   code: string
   organization: string
@@ -30,6 +31,7 @@ export type Engagement = {
 import type { Queue } from './Operations'
 type Props = {
   queue?:Queue
+  drafts:(id:string)=>void
   assets:(id:string)=>void
   evidence:(id:string)=>void
   openTasks:(id:string,tid:string)=>void
@@ -62,7 +64,7 @@ function date(t: string) {
   return t ? new Date(t).toLocaleString('en-GB') : '—'
 }
 
-export function Registry({ assets,evidence,queue,openTasks,clientPage, manager, jobs, clients, accounts, refresh }: Props) {
+export function Registry({ drafts,assets,evidence,queue,openTasks,clientPage, manager, jobs, clients, accounts, refresh }: Props) {
   const [query, search] = useState('')
   const [filter, setFilter] = useState('All')
   const [selected, pick] = useState('')
@@ -538,6 +540,7 @@ export function Registry({ assets,evidence,queue,openTasks,clientPage, manager, 
             {queue.items.filter(t=>t.engagement===item.id).map(t=><button key={t.id} className="item" onClick={()=>openTasks(item.id,t.id)}>T{t.number} · {t.name} · {t.status}</button>)}</section>}
             <button onClick={()=>evidence("job:"+item.id)}><Icon name="archive"/>View evidence</button>
             <button onClick={()=>assets(item.id)}><Icon name="database"/>View assets</button>
+            {!manager && <button onClick={()=>drafts(item.id)}><Icon name="file-text"/>Drafts {item.draft?.returned?'· Returned · '+item.draft.notes+' notes':''}</button>}
             {summary(item)}
             {manager && (
               <>

@@ -43,24 +43,29 @@ def observations(cur, eid, lock):
             continue
         run = state["runs"][state["applied"] - 1]
         verified = evidence.check(evidence.load_original(raw), expected) == "Verified"
-        for line, text in run["values"].items():
-            if not text.startswith("{"):
-                continue
-            try:
-                row = json.loads(text)
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(row, dict) or not valid_record(row):
-                continue
-            yield (
-                row,
-                {
-                    "id": str(uid),
-                    "number": state["number"],
-                    "line": line,
-                    "verified": verified,
-                },
-            )
+        yield from reading_rows(uid, state, run, verified)
+
+
+def reading_rows(uid, state, run, verified):
+    """Use the same identity checks for live values and draft observation history."""
+    for line, text in run["values"].items():
+        if not text.startswith("{"):
+            continue
+        try:
+            row = json.loads(text)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(row, dict) or not valid_record(row):
+            continue
+        yield (
+            row,
+            {
+                "id": str(uid),
+                "number": state["number"],
+                "line": line,
+                "verified": verified,
+            },
+        )
 
 
 def collect(rows):
@@ -144,13 +149,13 @@ def collect(rows):
     }
 
 
-def project(cur, eid, lock):
+def project(cur, eid, lock, *, rows=None):
     """Replay a decision only against its own field's unchanged support.
 
     Compare source IDs, line positions, integrity and values. Reading numbers
     and timestamps do not participate in the comparison.
     """
-    data = collect(observations(cur, eid, lock))
+    data = collect(observations(cur, eid, lock) if rows is None else rows)
     for field in data["fields"].values():
         field.update(history=[], choice=None, reopened=False)
     for case in data["cases"].values():

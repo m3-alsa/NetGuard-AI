@@ -258,7 +258,11 @@ def listing(eid=None):
         e.document IS NOT NULL,
         (SELECT jsonb_object_agg(role,user_id) FROM assignment WHERE engagement_id=e.id AND end_at IS NULL),
         (SELECT jsonb_agg(jsonb_build_object('event',message,'time',occurred,'by',a.display_name) ORDER BY h.id)
-          FROM engagement_event h JOIN account a ON h.actor=a.id WHERE engagement_id=e.id AND %s)
+          FROM engagement_event h JOIN account a ON h.actor=a.id WHERE engagement_id=e.id AND %s),
+        (SELECT jsonb_build_object('number',d.number,'returned',r.draft_id IS NOT NULL,
+            'notes',coalesce(jsonb_array_length(r.notes),0))
+         FROM draft_version d LEFT JOIN draft_return r ON r.draft_id=d.id
+         WHERE d.engagement_id=e.id ORDER BY d.number DESC LIMIT 1)
         FROM engagement e JOIN client c ON c.id=e.client_id
         WHERE (%s OR e.id=%s) AND (%s OR EXISTS(
           SELECT 1 FROM assignment WHERE engagement_id=e.id AND user_id=%s AND end_at IS NULL))
@@ -266,9 +270,23 @@ def listing(eid=None):
             (manager, eid is None, eid, manager, g.user["id"]),
         )
         items = []
-        for i, n, c, name, v, d, step, approved, pdf, people, events in cur.fetchall():
+        for (
+            i,
+            n,
+            c,
+            name,
+            v,
+            d,
+            step,
+            approved,
+            pdf,
+            people,
+            events,
+            draft,
+        ) in cur.fetchall():
             if not manager:
                 d = {k: d[k] for k in ("name", "start", "end", "scope", "exclusions")}
+                d["draft"] = draft
             elif approved:
                 d.update(analyst="", reviewer="")
                 d.update(people or {})

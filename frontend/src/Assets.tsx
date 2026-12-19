@@ -35,7 +35,7 @@ type Finding = {
   history: Decision[]
   blocked: boolean
 }
-type Model = {
+export type Model = {
   knowledge: {
     version: number
     latest: number
@@ -49,6 +49,7 @@ type Model = {
   unlinked: string[]
 }
 type Props = {
+  target?: { tab: string; asset: string; status?: string; field?: string }
   receipts: Receipt[]
   jobs: Engagement[]
   initial: string
@@ -112,21 +113,21 @@ export function Assets(props: Props) {
   )
 }
 
-function Inventory({ id, analyst, openTask, receipts }: { id: string } & Props) {
+function Inventory({ id, analyst, openTask, receipts, target }: { id: string } & Props) {
   const path = 'engagements/' + id + '/assets'
   const [model, set] = useState<Model>()
-  const [tab, view] = useState('Table')
-  const [selected, pick] = useState('')
+  const [tab, view] = useState(target?.tab || 'Table')
+  const [selected, pick] = useState(target?.asset || '')
   const [query, search] = useState('')
-  const [assetFilter, filter] = useState('')
-  const [status, group] = useState('Confirmed')
+  const [assetFilter, filter] = useState(target?.tab === 'Findings' ? target.asset : '')
+  const [status, group] = useState(target?.status || 'Confirmed')
   const [error, fail] = useState('')
   const [source, inspect] = useState<Receipt>()
   const [choice, decide] = useState<{ target: string; mode: string; value: string; revision: string }>()
   const [reason, explain] = useState('')
   const [busy, wait] = useState(false)
   const [analysis, analyze] = useState('')
-  const [conflict, focus] = useState('')
+  const [conflict, focus] = useState(target?.field || '')
   const seq = useRef(0)
 
   // A newer response supersedes any in-flight refresh or stale comparison.

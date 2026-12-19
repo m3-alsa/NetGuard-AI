@@ -25,7 +25,7 @@ export type Receipt = {
   usable: boolean
   version: number
 }
-type Run = {
+export type Run = {
   number: number
   status: string
   started: string

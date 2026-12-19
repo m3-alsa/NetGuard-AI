@@ -1,3 +1,4 @@
+import {Drafts} from './Drafts'
 import {Knowledge} from './Knowledge'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -31,7 +32,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   const [selectedTask,selectTask]=useState('')
   const [receipts,setReceipts]=useState<Receipt[]>([])
   const [source,focusSource]=useState('')
-  const pages=[...(manager?['Overview','Employees','Service health','Clients','Engagements']:['Overview','Activity','Engagements',...(analyst?['My operations']:[])]),'Evidence','Assets',...(manager?['Knowledge']:[])]
+  const pages=[...(manager?['Overview','Employees','Service health','Clients','Engagements']:['Overview','Activity','Engagements',...(analyst?['My operations']:[])]),'Evidence','Assets',...(manager?['Knowledge']:['Drafts'])]
   const [page,setPage]=useState('Overview')
   const [filter,setFilter]=useState('All')
   const [jobs,setJobs]=useState<Engagement[]>([])
@@ -101,7 +102,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
     <aside>
       <Logo/><div className="role">{user.role}</div>
       {pages.map((p,i)=><button key={p} title={p} aria-label={p} className={page===p?'selected':''} onClick={()=>go(p)}>
-        <Icon name={p==='Assets'||p==='Knowledge'?'database':p==='Evidence'?'archive':['layout-dashboard',manager?'users':'history',manager?'activity':'folder',manager?'files':'list-checks','folder'][i]}/><span>{p}</span></button>)}
+        <Icon name={p==='Drafts'?'file-text':p==='Assets'||p==='Knowledge'?'database':p==='Evidence'?'archive':['layout-dashboard',manager?'users':'history',manager?'activity':'folder',manager?'files':'list-checks','folder'][i]}/><span>{p}</span></button>)}
       <div className="spacer"/>
       <button title="Change password" aria-label="Change password" onClick={change}><Icon name="key-round"/><span>Change password</span></button>
       <button title="Sign out" aria-label="Sign out" onClick={logout}><Icon name="log-out"/><span>Sign out</span></button>
@@ -115,7 +116,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
       </nav></header>
       {error&&<p role="alert">{error}</p>}
       {page==='Service health'?<Services/>:<main>
-        {manager&&page==='Knowledge'?<Knowledge/>:page==='Assets'?<Assets receipts={receipts} key={filter} initial={filter} jobs={jobs} analyst={analyst} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:page==='Evidence'?<Evidence key={filter} jobs={jobs} rows={receipts} analyst={analyst} initial={filter} refresh={refresh} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:analyst&&page==='My operations'?<Operations source={source} evidence={id=>go('Evidence',id)} jobs={jobs} queue={queue} initial={filter} refresh={refresh} offline={offline} updated={updated} selected={selectedTask} select={selectTask} back={()=>go('Engagements')}/>:page==='Engagements'||page==='Clients'?<Registry assets={id=>go('Assets',id)} evidence={id=>go('Evidence',id)} queue={analyst?queue:undefined} openTasks={(id,tid)=>{selectTask(tid);go('My operations',id)}} key={page} clientPage={page==='Clients'} manager={manager} jobs={jobs} clients={clients} accounts={accounts} refresh={refresh}/>:page==='Employees'?<Accounts jobs={jobs} items={accounts} initial={filter} me={user.id} refresh={refresh}/>:<>
+        {!manager&&page==='Drafts'?<Drafts jobs={jobs} initial={filter} analyst={analyst} offline={offline} refresh={refresh} receipts={receipts} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:manager&&page==='Knowledge'?<Knowledge/>:page==='Assets'?<Assets receipts={receipts} key={filter} initial={filter} jobs={jobs} analyst={analyst} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:page==='Evidence'?<Evidence key={filter} jobs={jobs} rows={receipts} analyst={analyst} initial={filter} refresh={refresh} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:analyst&&page==='My operations'?<Operations source={source} evidence={id=>go('Evidence',id)} jobs={jobs} queue={queue} initial={filter} refresh={refresh} offline={offline} updated={updated} selected={selectedTask} select={selectTask} back={()=>go('Engagements')}/>:page==='Engagements'||page==='Clients'?<Registry drafts={id=>go('Drafts',id)} assets={id=>go('Assets',id)} evidence={id=>go('Evidence',id)} queue={analyst?queue:undefined} openTasks={(id,tid)=>{selectTask(tid);go('My operations',id)}} key={page} clientPage={page==='Clients'} manager={manager} jobs={jobs} clients={clients} accounts={accounts} refresh={refresh}/>:page==='Employees'?<Accounts jobs={jobs} items={accounts} initial={filter} me={user.id} refresh={refresh}/>:<>
           <div className="heading"><div><h1>{page==='Activity'?'My activity':manager?'Operations overview':user.role==='analyst'?'My workspace':'Review queue'}</h1>
             <p>{user.name} · {updated?'Updated '+updated:'Waiting for data'}</p></div>
             <div className="tools">

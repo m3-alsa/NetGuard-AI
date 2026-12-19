@@ -1,0 +1,757 @@
+import { useState, useEffect, useRef, type ComponentProps } from 'react'
+import { api, Dialog, Icon } from './shared'
+import { Assets, type Model } from './Assets'
+import { RecordPanel, type Receipt, type Run } from './Evidence'
+import type { Queue } from './Operations'
+import './drafts.css'
+
+type Props = ComponentProps<typeof Assets> & { refresh: () => Promise<void> }
+type Note = { finding: string; text: string }
+type Version = {
+  id: string
+  number: number
+  time: string
+  author: string
+  decision: null | { reviewer: string; time: string; reason: string; notes: Note[] }
+}
+type Snapshot = {
+  job: {
+    name: string
+    organization: string
+    code: string
+    scope: string
+    exclusions: string
+    start: string
+    end: string
+    people: { reviewer?: { name: string } }
+  }
+  tasks: Queue['items']
+  receipts: (Receipt & { runs: Omit<Run, 'values'>[] })[]
+  observations: Record<
+    string,
+    {
+      number: string
+      line: string
+      verified: boolean
+      captured: string
+      reading: number
+      current: boolean
+    }[]
+  >
+  inventory: Omit<Model, 'revision' | 'knowledge'> & { knowledge: { version: number } }
+  warnings: string[]
+  blockers: string[]
+}
+type Listing = { preview: Snapshot | null; history: Version[]; revision: string }
+type View = Listing & { shown: Snapshot; version?: Version; before?: Snapshot }
+const date = (v: string) => new Date(v).toLocaleString('en-GB')
+function jump(id: string) {
+  const node = document.getElementById(id)
+  if (node instanceof HTMLDetailsElement) node.open = true
+  node?.scrollIntoView({ block: 'start' })
+}
+const status = (v: Version) => (v.decision ? 'Returned' : 'Awaiting review')
+const sections = ['Coverage', 'Evidence', 'Assets', 'Findings']
+
+// Stable domain keys match the two editions. Labels and display names never establish identity.
+function compare(before: Snapshot, after: Snapshot) {
+  const changes: { section: string; key: string; action: string }[] = []
+  function inspect(section: string, a: Record<string, unknown>, b: Record<string, unknown>) {
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      if (JSON.stringify(a[key]) !== JSON.stringify(b[key]))
+        changes.push({
+          section,
+          key,
+          action: !(key in a) ? 'Added' : !(key in b) ? 'No longer present' : 'Changed',
+        })
+    }
+  }
+  const left = before.inventory,
+    right = after.inventory
+  inspect(
+    'Coverage',
+    Object.fromEntries(before.tasks.map((t) => ['T' + t.number, t])),
+    Object.fromEntries(after.tasks.map((t) => ['T' + t.number, t])),
+  )
+  inspect(
+    'Evidence',
+    Object.fromEntries(before.receipts.map((t) => [t.number, t])),
+    Object.fromEntries(after.receipts.map((t) => [t.number, t])),
+  )
+  inspect('Assets', left.assets, right.assets)
+  inspect('Assets', left.fields, right.fields)
+  inspect('Assets', { Links: left.links }, { Links: right.links })
+  inspect('Findings', left.cases, right.cases)
+  inspect(
+    'Findings',
+    Object.fromEntries(Object.entries(before.observations).map(([key, rows]) => ['History ' + key, rows])),
+    Object.fromEntries(Object.entries(after.observations).map(([key, rows]) => ['History ' + key, rows])),
+  )
+  inspect('Findings', { Knowledge: left.knowledge }, { Knowledge: right.knowledge })
+  inspect('Coverage', { Engagement: before.job }, { Engagement: after.job })
+  return changes
+}
+
+export function Drafts(props: Props) {
+  const [selected, select] = useState(props.initial === 'All' ? '' : props.initial)
+  const priority = (j: Props['jobs'][number]) => (!j.draft ? 2 : Number(j.draft.returned !== props.analyst))
+  const jobs = props.jobs.filter((j) => j.status === 'Active').sort((a, b) => priority(a) - priority(b))
+  const job = jobs.find((j) => j.id === selected) || (!selected ? jobs[0] : undefined)
+  useEffect(() => {
+    if (!selected && job) select(job.id)
+  }, [selected, job])
+  return (
+    <div className="inventory drafts" id="draft-top">
+      <div className="heading">
+        <div>
+          <h1>Drafts</h1>
+          <p>
+            {props.analyst
+              ? 'Preview the full assessment before submitting.'
+              : 'Review submitted versions and request corrections.'}
+          </p>
+        </div>
+        <select
+          aria-label="Draft engagement"
+          value={job?.id || ''}
+          onChange={(e) => select(e.target.value)}
+        >
+          {!job && <option value="">Select engagement</option>}
+          {jobs.map((j) => (
+            <option value={j.id} key={j.id}>
+              {j.code} · {j.name}
+              {j.draft
+                ? j.draft.returned
+                  ? ' · Returned (' + j.draft.notes + ')'
+                  : ' · Awaiting review'
+                : ''}
+            </option>
+          ))}
+        </select>
+      </div>
+      {job && !props.offline ? (
+        <Workspace key={job.id} {...props} initial={job.id} />
+      ) : (
+        <p>No available engagement.</p>
+      )}
+    </div>
+  )
+}
+
+function Workspace(props: Props) {
+  const { analyst, initial, receipts, openTask, refresh } = props
+  const path = 'engagements/' + initial + '/drafts'
+  const [data, set] = useState<View>()
+  const [error, fail] = useState('')
+  const [busy, wait] = useState(false)
+  const [dialog, show] = useState(false)
+  const [reason, explain] = useState('')
+  const [notes, annotate] = useState<Note[]>([])
+  const [changesOnly, filter] = useState(false)
+  const [target, edit] = useState<Props['target']>()
+  const [receipt, inspect] = useState<Receipt>()
+  const seq = useRef(0)
+  async function load(id?: string, section?: string) {
+    const ticket = ++seq.current
+    wait(true)
+    fail('')
+    try {
+      const list = await api<Listing>(path)
+      const version = id
+        ? list.history.find((v) => v.id === id)
+        : list.preview
+          ? undefined
+          : list.history[0]
+      const index = version ? list.history.indexOf(version) + 1 : 0
+      const previous = list.history[index]
+      const read = (v: Version) => api<Snapshot>(path + '/' + v.id)
+      const [shown, before] = await Promise.all([
+        version ? read(version) : list.preview,
+        previous ? read(previous) : undefined,
+      ])
+      if (!shown) throw Error('Version unavailable')
+      if (seq.current === ticket) {
+        set({ ...list, shown, version, before })
+        filter(false)
+        show(false)
+        explain('')
+        annotate([])
+        if (section) requestAnimationFrame(() => jump(section))
+      }
+    } catch (e) {
+      if (ticket === seq.current) {
+        set(undefined)
+        fail((e as Error).message)
+      }
+    } finally {
+      if (seq.current === ticket) wait(false)
+    }
+  }
+  useEffect(() => {
+    void load()
+    return () => {
+      seq.current++
+    }
+  }, [path])
+  if (target)
+    return (
+      <>
+        <button
+          className="primary"
+          onClick={() => {
+            edit(undefined)
+            void load(undefined, target.tab === 'Findings' ? 'Findings' : 'Assets')
+          }}
+        >
+          Back to draft
+        </button>
+        <Assets {...props} jobs={props.jobs.filter((j) => j.id === initial)} target={target} />
+      </>
+    )
+  if (!data)
+    return (
+      <p role="status">
+        {error || 'Loading assessment…'}
+        {error && <button onClick={() => load()}>Retry</button>}
+      </p>
+    )
+  const { shown: s, version, history, before, revision } = data
+  const { inventory: inv, job, warnings, blockers } = s
+  const latest = history[0]
+  const returned = version || latest
+  const decision = returned?.decision
+  const writable = analyst && !version
+  const canReturn = !analyst && version && version.id === latest?.id && !version.decision
+  const changes = before ? compare(before, s) : []
+  const visible = (section: string, key: string) =>
+    !changesOnly || changes.some((c) => c.section === section && c.key === key)
+  const cases = Object.entries(inv.cases)
+  const previousOnly = Object.keys(s.observations).filter((k) => !inv.cases[k])
+  function observations(key: string) {
+    const entries = s.observations[key] || []
+    return (
+      <details>
+        <summary>Observation history · {entries.length}</summary>
+        {entries.map((row) => (
+          <div key={row.number}>
+            <p>
+              {date(row.captured)} · Reading {row.reading} ·{' '}
+              {row.current ? 'Observed' : 'Not extracted on latest applied reading'}
+            </p>
+            {cites([row])}
+          </div>
+        ))}
+      </details>
+    )
+  }
+  const metrics = [
+    [s.tasks.length, 'Tasks'],
+    [s.receipts.length, 'Evidence'],
+    [Object.keys(inv.assets).length, 'Assets'],
+    [cases.length + previousOnly.length, 'Findings'],
+  ]
+  const reviewer = job.people.reviewer?.name || 'Unassigned'
+  const submitLabel = latest ? 'Resubmit draft' : 'Submit draft'
+  async function commit() {
+    if (busy) return
+    wait(true)
+    try {
+      if (version) await api(path + '/' + version.id + '/decision', { reason, notes })
+      else await api(path, { revision })
+      await load()
+      void refresh()
+    } catch (e) {
+      show(false)
+      await load()
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  function cites(sources: { number: string; line: string; verified: boolean }[]) {
+    return (
+      <div className="cites">
+        {sources.map((x, i) => (
+          <button
+            key={i}
+            className={x.verified ? '' : 'warning'}
+            onClick={() => {
+              filter(false)
+              requestAnimationFrame(() => jump(x.number))
+            }}
+          >
+            {x.number} · L{x.line}
+          </button>
+        ))}
+      </div>
+    )
+  }
+  return (
+    <>
+      <div className="bar">
+        <div className="actions">
+          {data.preview && (
+            <button disabled={busy} className={!version ? 'selected' : ''} onClick={() => load()}>
+              Current preview
+            </button>
+          )}
+          {history.map((v) => (
+            <button
+              disabled={busy}
+              className={version?.id === v.id ? 'selected' : ''}
+              key={v.id}
+              onClick={() => load(v.id)}
+            >
+              v{v.number} · {status(v)}
+            </button>
+          ))}
+        </div>
+        <button disabled={busy} onClick={() => load()}>
+          <Icon name="refresh-cw" />
+          Refresh
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {decision && (
+        <section className="ibox returned">
+          <h2>
+            Returned v{returned.number} · {decision.notes.length} notes
+          </h2>
+          <strong>{decision.reason}</strong>
+          <p>
+            {decision.reviewer} · {date(decision.time)}
+          </p>
+          {[...new Set(decision.notes.map((n) => n.finding))].map((id) => {
+            const key = id.slice(returned.id.length + 1),
+              group = decision.notes.filter((n) => n.finding === id)
+            const old = (version ? s : before)?.inventory.cases[key],
+              current = inv.cases[key]
+            return (
+              <div key={id}>
+                <h3>
+                  {key} · {group.length}
+                </h3>
+                {group.map((n, i) => (
+                  <p key={i}>{n.text}</p>
+                ))}
+                {!version && old && (
+                  <p>
+                    Submitted · {old.status} · {old.severity || 'Unrated'} · {old.service || 'No service'} ·
+                    Importance {before?.inventory.assets[old.asset]?.importance?.value || 'Unrated'}
+                    <br />
+                    Current ·{' '}
+                    {current
+                      ? [
+                          current.status,
+                          current.severity || 'Unrated',
+                          current.service || 'No service',
+                          'Importance ' + (inv.assets[current.asset]?.importance?.value || 'Unrated'),
+                        ].join(' · ')
+                      : 'No matching finding'}
+                  </p>
+                )}
+                {!version && <button onClick={() => load(returned.id)}>Open original</button>}
+                <button
+                  onClick={() => {
+                    filter(false)
+                    requestAnimationFrame(() => jump(current ? key : 'Findings'))
+                  }}
+                >
+                  View finding{!current ? 's' : ''}
+                </button>
+              </div>
+            )
+          })}
+        </section>
+      )}
+      <section className="ibox">
+        <div className="bar">
+          <div>
+            <h2>
+              {job.code} · {job.name}
+            </h2>
+            <p>
+              {job.organization} · Reviewer {reviewer} · Knowledge v{inv.knowledge.version}
+            </p>
+          </div>
+          {writable && (
+            <button className="primary" disabled={!!blockers.length || busy} onClick={() => show(true)}>
+              {submitLabel}
+            </button>
+          )}
+          {canReturn && (
+            <button className="primary" disabled={busy} onClick={() => show(true)}>
+              Return draft
+            </button>
+          )}
+        </div>
+        {version ? (
+          <p>
+            Read-only v{version.number} · {version.author} · {date(version.time)}
+          </p>
+        ) : (
+          <p>Live preview · No version saved until submission</p>
+        )}
+        <div className="draftMetrics">
+          {metrics.map(([n, label], i) => (
+            <button key={label} onClick={() => jump(sections[i])}>
+              <b>{n}</b>
+              {label}
+            </button>
+          ))}
+        </div>
+        <p>
+          {blockers.length} blockers · {warnings.length} warnings
+        </p>
+        {blockers.map((x) => (
+          <button
+            className="warning"
+            key={x}
+            onClick={() => {
+              filter(false)
+              requestAnimationFrame(() => jump(x.startsWith(job.code) ? x.split(' ')[0] : 'Coverage'))
+            }}
+          >
+            {x}
+          </button>
+        ))}
+        {warnings.length > 0 && (
+          <details>
+            <summary>Review coverage and warnings</summary>
+            {warnings.map((x) => (
+              <button
+                key={x}
+                onClick={() => {
+                  filter(false)
+                  requestAnimationFrame(() =>
+                    jump(
+                      x.startsWith(job.code)
+                        ? x.split(' ')[0]
+                        : x.startsWith('T')
+                          ? 'Coverage'
+                          : x.includes('unresolved')
+                            ? 'Assets'
+                            : 'Findings',
+                    ),
+                  )
+                }}
+              >
+                {x}
+              </button>
+            ))}
+          </details>
+        )}
+        {before && (
+          <>
+            <button className={changesOnly ? 'selected' : ''} onClick={() => filter(!changesOnly)}>
+              {changesOnly ? 'Show full assessment' : 'Changes only'} · {changes.length}
+            </button>
+            {changesOnly && (
+              <>
+                <p>This filter never limits the submitted snapshot.</p>
+                {changes.map((x) => (
+                  <p key={x.section + x.key}>
+                    {x.section} · {x.key} · {x.action}
+                  </p>
+                ))}
+              </>
+            )}
+          </>
+        )}
+      </section>
+      <section className="ibox" id="Coverage">
+        <h2>Coverage</h2>
+        <p>
+          {date(job.start)} – {date(job.end)}
+        </p>
+        <p>
+          Scope · {job.scope}
+          <br />
+          Exclusions · {job.exclusions || 'None'}
+        </p>
+        {s.tasks
+          .filter((t) => visible('Coverage', 'T' + t.number))
+          .map((t) => (
+            <details key={t.id}>
+              <summary>
+                T{t.number} · {t.name} · {t.status} · {t.operations.length} operations
+              </summary>
+              <p>
+                {t.createdBy} · {date(t.updated)} · {t.description}
+              </p>
+              {t.operations.map((op, i) => (
+                <div key={i}>
+                  <strong>
+                    O{i + 1} · {op.name} · {op.status}
+                  </strong>
+                  {op.attempts.map((a, j) => (
+                    <p key={j}>
+                      Attempt {j + 1} · {date(a.started)} – {a.ended ? date(a.ended) : 'In progress'} ·{' '}
+                      {a.receipt} {a.fault}
+                      {a.decision && (
+                        <>
+                          {' '}
+                          · {a.decision.action} by {a.decision.actor} · {a.decision.reason}{' '}
+                          {a.decision.note}
+                        </>
+                      )}
+                    </p>
+                  ))}
+                </div>
+              ))}
+              <details>
+                <summary>Activity</summary>
+                {t.events.map((e, i) => (
+                  <p key={i}>
+                    {date(e.time)} · {e.actor} · {e.message}
+                  </p>
+                ))}
+              </details>
+            </details>
+          ))}
+      </section>
+      <section className="ibox" id="Evidence">
+        <h2>Evidence</h2>
+        {s.receipts
+          .filter((r) => visible('Evidence', r.number))
+          .map((r) => (
+            <details className="receiptLine" key={r.id} id={r.number}>
+              <summary>
+                {r.number} · {r.source} · {r.original} · Reading {r.applied || 'not applied'}
+              </summary>
+              <p>
+                {r.filename} · {date(r.captured)} · {r.original} · T{r.taskNumber} / O{r.operation} /
+                Attempt {r.attempt}
+              </p>
+              <code>SHA-256 · {r.sha256}</code>
+              <p>
+                Applied reading · {r.applied || 'None'} · {r.attention}
+              </p>
+              {r.runs.map((run) => (
+                <p key={run.number}>
+                  #{run.number} · {run.status} · {run.decision} {run.reason} {run.actor}{' '}
+                  {run.issues?.join(' · ')}
+                </p>
+              ))}
+              {writable && <button onClick={() => inspect(r)}>Open source</button>}
+            </details>
+          ))}
+      </section>
+      <section className="ibox" id="Assets">
+        <h2>Assets & services</h2>
+        {Object.values(inv.assets).map((a) => {
+          const fields = Object.entries(inv.fields).filter(
+            ([k]) => k.startsWith(a.id + '/') && visible('Assets', k),
+          )
+          if (!visible('Assets', a.id) && !fields.length) return null
+          return (
+            <div className="draftRow" key={a.id}>
+              <strong>
+                {a.id} · {a.names.join(' · ')} · {a.addresses.join(', ')}
+              </strong>
+              <p>
+                Importance · {a.importance?.value || 'Unrated'} {a.importance?.reason}
+              </p>
+              {cites(a.sources)}
+              <p>{a.services.join(' · ') || 'No verified services'}</p>
+              {a.incomplete.map((x, i) => (
+                <p key={i}>Port {x.port} · Protocol missing</p>
+              ))}
+              {fields.map(([key, f]) => (
+                <details key={key}>
+                  <summary>
+                    {key} ·{' '}
+                    {f.choice?.value ||
+                      f.choice?.mode ||
+                      (Object.keys(f.options).length > 1 ? 'Unresolved' : Object.keys(f.options)[0])}
+                  </summary>
+                  {Object.entries(f.options).map(([v, src]) => (
+                    <div key={v}>
+                      {v}
+                      {cites(src)}
+                    </div>
+                  ))}
+                  {f.choice && (
+                    <p>
+                      {f.choice.actor} · {f.choice.reason}
+                    </p>
+                  )}
+                  {writable && Object.keys(f.options).length > 1 && (
+                    <button onClick={() => edit({ tab: 'Conflicts', asset: a.id, field: key })}>
+                      Review conflict
+                    </button>
+                  )}
+                </details>
+              ))}
+              {writable && <button onClick={() => edit({ tab: 'Table', asset: a.id })}>Edit {a.id}</button>}
+            </div>
+          )
+        })}
+        {visible('Assets', 'Links') &&
+          inv.links.map((l) => (
+            <div key={l.ends.join()}>
+              {l.ends.join(' ↔ ')}
+              {cites(l.sources)}
+            </div>
+          ))}
+      </section>
+      <section className="ibox" id="Findings">
+        <h2>Findings</h2>
+        {['Confirmed', 'Potential'].map((state) => (
+          <div key={state}>
+            <h3>{state}</h3>
+            {cases
+              .filter(
+                ([k, c]) =>
+                  c.status === state && (visible('Findings', k) || visible('Findings', 'History ' + k)),
+              )
+              .map(([key, c]) => (
+                <div key={key} className="draftRow" id={key}>
+                  <strong>
+                    {key} · {c.service || 'No service'}
+                  </strong>
+                  <p>Observed severity · {c.severity || 'Unrated'}</p>
+                  {cites(c.severitySources)}
+                  <p>
+                    Reference · {c.analysis.reference?.source || 'Unavailable'} ·{' '}
+                    {c.analysis.reference?.severity || 'Unrated'}
+                  </p>
+                  <p>{c.analysis.reference?.guidance}</p>
+                  {c.analysis.conflict && <p className="warning">Severity conflict</p>}
+                  {state === 'Confirmed' ? (
+                    <p>Priority · {c.analysis.priority || 'Unassigned'}</p>
+                  ) : (
+                    <p>{c.missing}</p>
+                  )}
+                  {observations(key)}
+                  <div>
+                    {c.history.map((h) => (
+                      <p key={h.id}>
+                        {date(h.time)} · {h.actor} · {h.mode} · {h.reason}
+                      </p>
+                    ))}
+                  </div>
+                  {writable && (
+                    <button onClick={() => edit({ tab: 'Findings', asset: c.asset, status: c.status })}>
+                      Review finding
+                    </button>
+                  )}
+                </div>
+              ))}
+          </div>
+        ))}
+        {previousOnly.length > 0 && (
+          <>
+            <h3>Previously observed</h3>
+            {previousOnly
+              .filter((k) => visible('Findings', k) || visible('Findings', 'History ' + k))
+              .map((k) => (
+                <div className="draftRow" key={k}>
+                  <strong>{k}</strong>
+                  <p>Not extracted on the latest reading. Resolution is unverified.</p>
+                  {observations(k)}
+                </div>
+              ))}
+          </>
+        )}
+      </section>
+      <button onClick={() => jump('draft-top')}>Back to summary</button>
+      {receipt && (
+        <RecordPanel
+          row={receipts.find((r) => r.id === receipt.id) ?? receipt}
+          analyst={analyst}
+          close={() => inspect(undefined)}
+          refresh={async () => {
+            await refresh()
+            await load(undefined, 'Evidence')
+          }}
+          openTask={openTask}
+        />
+      )}
+      {dialog && (
+        <Dialog
+          title={version ? 'Return for correction' : submitLabel}
+          close={() => {
+            if (!busy) show(false)
+          }}
+        >
+          <p>
+            {job.code} · {job.name} · Reviewer {reviewer}
+          </p>
+          {version ? (
+            <>
+              <label>
+                Return reason
+                <input value={reason} maxLength={500} onChange={(e) => explain(e.target.value)} />
+              </label>
+              {cases.length > 0 && (
+                <>
+                  <button
+                    onClick={() =>
+                      annotate([...notes, { finding: version.id + ':' + cases[0][0], text: '' }])
+                    }
+                  >
+                    Add finding note
+                  </button>
+                  {notes.map((n, i) => (
+                    <div key={i}>
+                      <select
+                        aria-label={'Finding ' + (i + 1)}
+                        value={n.finding}
+                        onChange={(e) =>
+                          annotate(notes.map((v, j) => (i === j ? { ...v, finding: e.target.value } : v)))
+                        }
+                      >
+                        {cases.map(([k]) => (
+                          <option key={k} value={version.id + ':' + k}>
+                            {k}
+                          </option>
+                        ))}
+                      </select>
+                      <label>
+                        Note {i + 1}
+                        <input
+                          maxLength={500}
+                          value={n.text}
+                          onChange={(e) =>
+                            annotate(notes.map((v, j) => (i === j ? { ...v, text: e.target.value } : v)))
+                          }
+                        />
+                      </label>
+                      <button onClick={() => annotate(notes.filter((_, j) => j !== i))}>Remove</button>
+                    </div>
+                  ))}
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <p>{metrics.map(([n, label]) => n + ' ' + label).join(' · ')}</p>
+              {latest && (
+                <p>
+                  Returned v{latest.number} · {changes.length} changes
+                </p>
+              )}
+              {warnings.map((w) => (
+                <p key={w} className="warning">
+                  {w}
+                </p>
+              ))}
+              <p>
+                {warnings.length} warnings · The full assessment will be frozen as v{history.length + 1}.
+                Filters do not limit submission.
+              </p>
+            </>
+          )}
+          <button
+            className="primary"
+            disabled={busy || (!!version && (!reason.trim() || notes.some((n) => !n.text.trim())))}
+            onClick={commit}
+          >
+            {version ? 'Confirm return' : 'Confirm submission'}
+          </button>
+        </Dialog>
+      )}
+    </>
+  )
+}
