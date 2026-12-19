@@ -6,3 +6,7 @@
 |@fontsource-variable/inter 5.3.2|خط الواجهة اللاتيني المتغير|[OFL](../frontend/public/assets/inter-LICENSE.txt)|
 |@fontsource-variable/jetbrains-mono 5.3.1|الوقت والمعرفات|[OFL](../frontend/public/assets/jetbrains-mono-LICENSE.txt)|
 |lucide-static 1.94.0|أيقونات SVG|[ترخيص Lucide](../frontend/public/assets/lucide-LICENSE.txt)|
+
+## أدوات بروفة TASK-007
+
+يُجهّز [Qwen2.5-0.5B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/tree/9217f5db79a29953eb74d5343926648285ec7e67) و[llama.cpp](https://github.com/ggml-org/llama.cpp) محلياً خارج المستودع. البصمتان مثبتتان في [برنامج البروفة](../scripts/check_model.py) وتفاصيل التشغيل في [TASK-007](development/TASK-007.md).

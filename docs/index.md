@@ -1,6 +1,6 @@
 # NetGuard AI — مرجع البدء ومراجعة الجاهزية A7.16–A12
 اعتمد القائد أ للقرارات الثمانية من A7.15 إلى A12 بتاريخ 18 ديسمبر 2026. سقف التنفيذ 19 ديسمبر 2026 حتى 12 يناير 2027 شاملاً. [جدول المهام](traceability.md) و[اختبارات القبول](specification/NetGuard-A7.15-AR.md). هذا فهرس تنفيذي للقرارات التفصيلية المرتبطة ولا ينسخها.
-[حالة التنفيذ الحالية](development/PROGRESS.md) · [الأساس](development/TASK-001.md) · [الحسابات والأدوار](development/TASK-002.md) · [العملاء والتكليف](development/TASK-003.md) · [مساحة المحلل](development/TASK-004.md) · [الأدلة والمدخلات](development/TASK-005.md) · [الأصول والتوحيد](development/TASK-006.md)
+[حالة التنفيذ الحالية](development/PROGRESS.md) · [الأساس](development/TASK-001.md) · [الحسابات والأدوار](development/TASK-002.md) · [العملاء والتكليف](development/TASK-003.md) · [مساحة المحلل](development/TASK-004.md) · [الأدلة والمدخلات](development/TASK-005.md) · [الأصول والتوحيد](development/TASK-006.md) · [المعرفة والتحليل](development/TASK-007.md)
 
 ## ابدأ بالمراجع السارية
 - [تدقيق التدرج ونقاط المطابقة](decisions.md) · [حدود الوحدات](A2.md) · [خريطة الملكية الأولية](ownership.csv)
