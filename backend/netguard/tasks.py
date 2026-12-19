@@ -6,11 +6,12 @@ from uuid import UUID
 
 from flask import Blueprint, g
 
-from . import evidence, storage
+from . import asset_samples, evidence, storage
 from .engagements import clean, invalid, period
 
 routes = Blueprint("tasks", __name__, url_prefix="/api/v1/tasks")
 profiles = {
+    **asset_samples.PROFILES,
     "inventory": ("Asset list", "Count records"),
     "labels": ("Asset list", "Count unique labels"),
     "summary": ("Review notes", "Count notes"),
@@ -19,6 +20,7 @@ profiles = {
     "partial": ("Review notes", "Incomplete record"),
 }
 samples = {
+    **asset_samples.SAMPLES,
     "Asset list": ["Desktop", "Printer", "Desktop"],
     "Review notes": ["Check owner", "Confirm location"],
 }

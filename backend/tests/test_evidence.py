@@ -1,58 +1,10 @@
 from hashlib import sha256
-from uuid import uuid4
 
 import pytest
 from netguard import storage, worker
 
 ROOT = "/api/v1/evidence"
 TASKS = "/api/v1/tasks"
-
-
-@pytest.fixture
-def prepared(team):
-    m, aid, a, _, _, rid, _ = team
-    storage.initialize()
-    cid = m.post("/api/v1/clients", json={"name": "Example"}).json["id"]
-    base = "/api/v1/engagements"
-    eid = m.post(base, json={"client": cid}).json["id"]
-    url = base + "/" + eid
-    form = {
-        "client": cid,
-        "name": "Evidence",
-        "reference": "S3",
-        "scope": "192.0.2.0/24",
-        "version": 1,
-        "analyst": aid,
-        "reviewer": rid,
-        "start": "2020-01-01T00:00:00Z",
-        "end": "2099-01-01T00:00:00Z",
-    }
-    assert m.post(url + "/approve", json=form).status_code == 200
-
-    def create(ops):
-        res = a.post(
-            TASKS,
-            json={
-                "id": str(uuid4()),
-                "name": "Demo",
-                "engagement": eid,
-                "operations": ops,
-            },
-        )
-        assert res.status_code == 201
-        task = res.json
-        assert (
-            a.post(
-                TASKS + "/" + task["id"],
-                json={"action": "start", "version": task["version"]},
-            ).status_code
-            == 200
-        )
-        worker.tick()
-        worker.tick()
-        return task["id"]
-
-    return url, create
 
 
 def test_copy_recovery(team, prepared):
