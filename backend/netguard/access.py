@@ -13,6 +13,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import (
     assets,
+    catalog,
     console,
     delivery,
     drafts,
@@ -71,6 +72,7 @@ def initialize():
         review.initialize(cur)
         delivery.initialize(cur)
         console.initialize(cur)
+        catalog.initialize(cur)
 
 
 def audit(cur, event, subject, actor=None):
@@ -166,6 +168,8 @@ def authorize():
             )
         if request.endpoint == "console.export":
             request.max_content_length = 512000
+        if request.endpoint == "catalog.upload":
+            request.max_content_length = 10 * 1024 * 1024
         if request.blueprint == "knowledge":
             request.max_content_length = 140000
         if request.blueprint in ("engagements", "drafts"):
@@ -204,7 +208,10 @@ def authorize():
             request.endpoint == "access.preferences"
             or request.endpoint == "engagements.listing"
             or request.blueprint == "notices"
-            or (role == "manager" and request.blueprint in ("console", "explorer"))
+            or (
+                role == "manager"
+                and request.blueprint in ("console", "explorer", "catalog")
+            )
             or (request.blueprint == "delivery" and role == "manager")
             or (
                 request.blueprint == "reports"

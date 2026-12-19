@@ -27,7 +27,7 @@ const summary = (counts: Counts) =>
     .map(([k, n]) => n + ' ' + k)
     .join(' · ')
 
-export function Knowledge() {
+export function Knowledge({ openCatalog }: { openCatalog: () => void }) {
   const [library, set] = useState<Library>()
   const [query, search] = useState('')
   const [file, pick] = useState<File>()
@@ -70,7 +70,12 @@ export function Knowledge() {
   }
   return (
     <div className="inventory library">
-      <h1>Local knowledge</h1>
+      <div className="pair">
+        <h1>Local knowledge</h1>
+        <button className="primary" onClick={openCatalog}>
+          KEV library &amp; CSV imports
+        </button>
+      </div>
       <p>
         Reference guidance · Dictionary local-v1 · Updates require analyst review in existing assessments.
       </p>

@@ -59,6 +59,9 @@ def verify_recovery():
           SELECT count(*) FROM draft_version;
           SELECT count(*) FROM delivery_event;
           SELECT count(*) FROM report_correction;
+          SELECT count(*) FROM catalog_import;
+          SELECT count(*) FROM catalog_change;
+          SELECT revision,layout,grouping,host_limit FROM report_preferences;
           SELECT section,value,revision FROM system_setting ORDER BY section;
           SELECT id,sha256 FROM evidence ORDER BY id;
           SELECT engagement_id,draft_id,digest FROM report ORDER BY engagement_id;

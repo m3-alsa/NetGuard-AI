@@ -16,6 +16,8 @@ TRY = {
 }
 # Mandatory JSON fields and optional/conditional fields for each write.
 INPUT = {
+    "/catalog/import": ("filename raw source", "token"),
+    "/catalog/profile": ("revision layout grouping limit", ""),
     "/login": ("username password", ""),
     "/password": ("current password", ""),
     "/preferences": ("light collapsed cards", ""),
@@ -58,6 +60,10 @@ INPUT = {
     "/engagements/{eid}/report/correction": ("version working reason", ""),
 }
 OUTPUT = {
+    "/catalog": "KEV records, import history, database statistics and offline report preferences",
+    "/catalog/import": "Preview counts and rows, or confirmed revision",
+    "/catalog/profile": "Saved offline report preferences",
+    "/catalog/integrity": "Verified file count, invalid count and timestamp",
     "/login": "Signed-in identity, role, password change requirement and preferences",
     "/logout": "Session closed",
     "/password": "Updated account identity and preferences",
@@ -160,7 +166,8 @@ def permission(module, path, method):
 
 def field(name, path):
     if (
-        name in {"version", "edition", "step"}
+        name in {"version", "edition", "step", "limit"}
+        or (name == "revision" and path == "/catalog/profile")
         or name == "revision"
         and path.startswith("/settings")
         or name == "value"

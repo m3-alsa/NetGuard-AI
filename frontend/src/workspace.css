@@ -1,0 +1,109 @@
+.shell {
+  --bg: #0a1221;
+  --panel: #101e33;
+  --line: #263952;
+  --accent: #81b5ff;
+  --wash: #1a3256;
+}
+.shell.light {
+  --bg: #f5f7fc;
+  --panel: #fff;
+  --text: #101d36;
+  --line: #dee5f1;
+  --accent: #1e56d5;
+  --muted: #576882;
+  --wash: #ecf3ff;
+}
+.shell aside {
+  background: linear-gradient(160deg, #0d2042, #08142e 67%);
+  border-color: #20365a;
+  scrollbar-width: thin;
+  scrollbar-color: #334a70 transparent;
+  --accent: #6cafff;
+  --text: white;
+  --muted: #a1b4d4;
+  --wash: #192f54;
+}
+.shell aside button {
+  color: #c6d4ed;
+  border-radius: 8px;
+}
+.shell aside button.selected,
+.shell .primary,
+.shell .actions .primary {
+  background: #215dea;
+  color: white;
+  border-color: #215dea;
+  box-shadow: 0 2px 5px #103fac19;
+}
+.shell .primary:hover:not(:disabled) {
+  background: #164cce;
+}
+.shell aside button.selected {
+  box-shadow:
+    inset 0 1px 0 #ffffff29,
+    0 4px 14px #00174447;
+}
+.shell aside button i {
+  width: 18px;
+  height: 18px;
+}
+.shell header {
+  box-shadow: 0 2px 6px #081f4606;
+}
+.shell .cards button,
+.shell section {
+  box-shadow: 0 3px 9px #07153305;
+}
+.shell .cards button {
+  grid-template-columns: 34px 1fr;
+  gap: 7px 12px;
+}
+.shell .cards button i {
+  width: 19px;
+  height: 19px;
+  margin: 7px;
+  position: relative;
+}
+.shell .cards button {
+  background: radial-gradient(circle at 37px 37px, var(--wash) 17px, transparent 18px), var(--panel);
+}
+.shell .cards button:hover:not(:disabled) {
+  box-shadow: 0 5px 16px #164db319;
+}
+.dataLink {
+  background: linear-gradient(110deg, #173f9b, #1c58d1 65%, #3277ee);
+  width: 100%;
+  color: #e0ecff;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 19px 24px;
+  text-align: left;
+  font-size: 13px;
+  border-radius: 12px;
+}
+.dataLink:hover {
+  background: #1c4bc0;
+}
+.dataLink i:first-child {
+  width: 27px;
+  height: 27px;
+}
+.dataLink i:last-child {
+  margin-left: auto;
+}
+.dataLink strong {
+  color: white;
+  font-size: 17px;
+  margin-bottom: 4px;
+}
+@media (max-width: 720px) {
+  .shell aside {
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .shell aside button {
+    flex: none;
+  }
+}

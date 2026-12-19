@@ -77,6 +77,22 @@ async function test() {
     const [spec]=await Promise.all([p.waitForEvent('download'),p.getByText('Export OpenAPI').click()])
     assert.equal(spec.suggestedFilename(),'netguard-openapi.json')
     console.log('PASS live WebSocket, settings preview, filtered CSV, GET and OpenAPI')
+    await button('Data center').click()
+    await button('Import CSV').click()
+    const fixture='cveID,vendorProject,product,vulnerabilityName,dateAdded,shortDescription,requiredAction,dueDate,knownRansomwareCampaignUse,forensicTriage,notes,cwes\nCVE-2099-1234,Example,Sample,Fixture,2099-01-01,Test,Review,2099-02-01,Unknown,No,,'
+    await p.locator('input[type=file]').setInputFiles({name:'sample.csv',mimeType:'text/csv',buffer:Buffer.from(fixture)})
+    await button('Preview CSV').click()
+    await button('Confirm import').click()
+    await p.getByText('CVE-2099-1234',{exact:true}).waitFor()
+    await screen('catalog')
+    await button('Nmap reports').click()
+    await p.getByRole('button',{name:/^Inventory/}).click()
+    await button('Save report settings').click()
+    await p.getByText(/Report settings saved/).waitFor()
+    await button('Databases').click()
+    await button('Verify files').click()
+    await p.getByText(/0 integrity failures/).waitFor()
+    console.log('PASS catalog preview, confirmation, report settings and file integrity')
     await button('Employees').click()
     const credentials={}
     for(const role of ['analyst','reviewer']){

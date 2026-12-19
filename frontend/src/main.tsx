@@ -1,5 +1,6 @@
 import {Audit, Explorer, SettingsPanel} from './Console'
 import {useInbox} from './Notifications'
+import {DataCenter} from './DataCenter'
 import {Delivery} from './Delivery'
 import {Template} from './Report'
 import {Drafts} from './Drafts'
@@ -16,6 +17,7 @@ import { Registry, type Engagement, type Client } from './Registry'
 import { Services } from './Services'
 import './style.css'
 import './access.css'
+import './workspace.css'
 
 const cards={
   manager:['Employees','Signed in','Disabled','Service health','Assignments','Clients','Delivery queue','System settings'],
@@ -36,7 +38,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   const [selectedTask,selectTask]=useState('')
   const [receipts,setReceipts]=useState<Receipt[]>([])
   const [source,focusSource]=useState('')
-  const pages=[...(manager?['Overview','Employees','Service health','Clients','Engagements']:['Overview','Activity','Engagements',...(analyst?['My operations']:[])]),'Evidence','Assets',...(manager?['Knowledge','Reports','Report template','Settings','Activity log','API Explorer']:['Drafts'])]
+  const pages=[...(manager?['Overview','Employees','Service health','Clients','Engagements']:['Overview','Activity','Engagements',...(analyst?['My operations']:[])]),'Evidence','Assets',...(manager?['Data center','Knowledge','Reports','Report template','Settings','Activity log','API Explorer']:['Drafts'])]
   const [page,setPage]=useState('Overview')
   const [filter,setFilter]=useState('All')
   const [jobs,setJobs]=useState<Engagement[]>([])
@@ -108,7 +110,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
     <aside>
       <Logo/><div className="role">{user.role}</div>
       {pages.map((p,i)=><button key={p} title={p} aria-label={p} className={page===p?'selected':''} onClick={()=>go(p)}>
-        <Icon name={p==='Settings'?'settings-2':p==='Activity log'?'history':p==='API Explorer'?'server':p==='Drafts'||p==='Reports'||p==='Report template'?'file-text':p==='Assets'||p==='Knowledge'?'database':p==='Evidence'?'archive':['layout-dashboard',manager?'users':'history',manager?'activity':'folder',manager?'files':'list-checks','folder'][i]}/><span>{p}</span></button>)}
+        <Icon name={p==='Settings'?'settings-2':p==='Activity log'?'history':p==='API Explorer'?'server':p==='Drafts'||p==='Reports'||p==='Report template'?'file-text':p==='Assets'?'monitor':p==='Knowledge'?'list-checks':p==='Data center'?'database':p==='Evidence'?'archive':['layout-dashboard',manager?'users':'history',manager?'activity':'folder',manager?'files':'list-checks','folder'][i]}/><span>{p}</span></button>)}
       <div className="spacer"/>
       <button title="Change password" aria-label="Change password" onClick={change}><Icon name="key-round"/><span>Change password</span></button>
       <button title="Sign out" aria-label="Sign out" onClick={logout}><Icon name="log-out"/><span>Sign out</span></button>
@@ -116,7 +118,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
     <div className="surface">
       <header><nav>
         <button aria-label="Toggle sidebar" onClick={()=>update({collapsed:!prefs.collapsed})}><Icon name="panel-left"/></button>
-        <span className="cap">{user.role}</span> / <strong>{page}</strong>
+        <span className="cap">{user.role} /</span> <strong>{page}</strong>
         <button className="push" aria-label="Switch theme" onClick={()=>update({light:!prefs.light})}><Icon name={prefs.light?'moon':'sun'}/></button>
         {inbox.bell}
         <span className="username">{user.name}</span><button className="avatar" aria-label="Personal preferences" onClick={()=>accountMenu(true)}>{user.name[0].toUpperCase()}</button>
@@ -124,10 +126,11 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
       {error&&<p role="alert">{error}</p>}
       {page==='Service health'?<Services/>:<main>
         {page==='Notifications'?inbox.page:
+         manager&&page==='Data center'?<DataCenter go={go}/>:
          manager&&page==='Settings'?<SettingsPanel go={go}/>:
          manager&&page==='Activity log'?<Audit go={go}/>:
          manager&&page==='API Explorer'?<Explorer go={go}/>:
-         !manager&&page==='Drafts'?<Drafts key={filter} jobs={jobs} initial={filter} analyst={analyst} offline={offline} refresh={refresh} receipts={receipts} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:manager&&page==='Reports'?<Delivery key={filter} initial={filter} refresh={refresh}/>:manager&&page==='Report template'?<Template/>:manager&&page==='Knowledge'?<Knowledge/>:page==='Assets'?<Assets receipts={receipts} key={filter} initial={filter} jobs={jobs} analyst={analyst} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:page==='Evidence'?<Evidence key={filter} jobs={jobs} rows={receipts} analyst={analyst} initial={filter} refresh={refresh} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:analyst&&page==='My operations'?<Operations source={source} evidence={id=>go('Evidence',id)} jobs={jobs} queue={queue} initial={filter} refresh={refresh} offline={offline} updated={updated} selected={selectedTask} select={selectTask} back={()=>go('Engagements')}/>:page==='Engagements'||page==='Clients'?<Registry initial={filter} reports={id=>go('Reports',id)} drafts={id=>go('Drafts',id)} assets={id=>go('Assets',id)} evidence={id=>go('Evidence',id)} queue={analyst?queue:undefined} openTasks={(id,tid)=>{selectTask(tid);go('My operations',id)}} key={page+filter} clientPage={page==='Clients'} manager={manager} jobs={jobs} clients={clients} accounts={accounts} refresh={refresh}/>:page==='Employees'?<Accounts jobs={jobs} items={accounts} initial={filter} me={user.id} refresh={refresh}/>:<>
+         !manager&&page==='Drafts'?<Drafts key={filter} jobs={jobs} initial={filter} analyst={analyst} offline={offline} refresh={refresh} receipts={receipts} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:manager&&page==='Reports'?<Delivery key={filter} initial={filter} refresh={refresh}/>:manager&&page==='Report template'?<Template/>:manager&&page==='Knowledge'?<Knowledge openCatalog={()=>go('Data center')}/>:page==='Assets'?<Assets receipts={receipts} key={filter} initial={filter} jobs={jobs} analyst={analyst} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:page==='Evidence'?<Evidence key={filter} jobs={jobs} rows={receipts} analyst={analyst} initial={filter} refresh={refresh} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:analyst&&page==='My operations'?<Operations source={source} evidence={id=>go('Evidence',id)} jobs={jobs} queue={queue} initial={filter} refresh={refresh} offline={offline} updated={updated} selected={selectedTask} select={selectTask} back={()=>go('Engagements')}/>:page==='Engagements'||page==='Clients'?<Registry initial={filter} reports={id=>go('Reports',id)} drafts={id=>go('Drafts',id)} assets={id=>go('Assets',id)} evidence={id=>go('Evidence',id)} queue={analyst?queue:undefined} openTasks={(id,tid)=>{selectTask(tid);go('My operations',id)}} key={page+filter} clientPage={page==='Clients'} manager={manager} jobs={jobs} clients={clients} accounts={accounts} refresh={refresh}/>:page==='Employees'?<Accounts jobs={jobs} items={accounts} initial={filter} me={user.id} refresh={refresh}/>:<>
           <div className="heading"><div><h1>{page==='Activity'?'My activity':manager?'Operations overview':user.role==='analyst'?'My workspace':'Review queue'}</h1>
             <p>{user.name} · {updated?'Updated '+updated:'Waiting for data'}</p></div>
             <div className="tools">
@@ -135,6 +138,9 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
               <button onClick={refresh}><Icon name="refresh-cw"/>Refresh</button>
             </div>
           </div>
+          {page==='Overview'&&manager&&<button className="dataLink" onClick={()=>go('Data center')}>
+            <Icon name="database"/><span><strong>Data center</strong>Enrichment library, database integrity and offline reports</span><Icon name="arrow-right"/>
+          </button>}
           {page==='Overview'&&<div className="cards">
             {visible.map(i=>{
               const ready=manager?true:analyst?i<5:i===0
