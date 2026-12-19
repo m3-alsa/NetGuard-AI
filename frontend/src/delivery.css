@@ -1,0 +1,94 @@
+.delivery {
+  overflow-wrap: anywhere;
+}
+.delivery .handoff {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(245px, 1fr) minmax(0, 2.2fr);
+  align-items: start;
+}
+.delivery .reportRow {
+  width: 100%;
+  display: grid;
+  text-align: left;
+  justify-content: start;
+  gap: 6px;
+  padding: 14px;
+  margin: 12px 0 0;
+  white-space: normal;
+}
+.delivery .reportRow span {
+  font-size: 13px;
+}
+.delivery .bar,
+.delivery .controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.delivery .controls {
+  margin: 20px 0;
+}
+.delivery .bar {
+  justify-content: space-between;
+}
+.delivery a {
+  color: var(--accent);
+}
+.delivery .deliveryEvent {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.delivery .approvedPaper {
+  padding: 22px;
+  background: white;
+  color: #16324a;
+  border-radius: 8px;
+}
+.delivery .approvedPaper p {
+  color: #344b65;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.delivery .approvedPaper img {
+  max-width: 100%;
+}
+.delivery code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.delivery form label {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0;
+}
+.delivery form input {
+  width: 100%;
+  min-width: 0;
+}
+.delivery [role='alert'] {
+  color: var(--warn);
+}
+.registry .archiveFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 16px 0;
+}
+.registry .archiveFilters label {
+  display: grid;
+  gap: 6px;
+}
+@media (max-width: 850px) {
+  .delivery {
+    overflow-wrap: anywhere;
+  }
+  .delivery .handoff {
+    display: block;
+  }
+  .delivery .tabs {
+    flex-wrap: wrap;
+  }
+}

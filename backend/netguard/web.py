@@ -5,6 +5,7 @@ from flask import Flask, request
 from . import (
     access,
     assets,
+    delivery,
     drafts,
     engagements,
     evidence,
@@ -19,6 +20,7 @@ def create_app():
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 4096
     app.register_blueprint(assets.routes)
+    app.register_blueprint(delivery.routes)
     app.register_blueprint(drafts.routes)
     app.register_blueprint(reports.routes)
     app.register_blueprint(knowledge.routes)

@@ -356,6 +356,7 @@ export function Evidence({ rows, jobs, analyst, initial, refresh, offline, openT
   )
   const issues = match.filter((r) => r.attention)
   const visible = attention ? issues : match
+  const canEdit = (r: Receipt) => analyst && jobs.some(j=>j.id===r.engagement && j.status==='Active')
   const chosen = rows.find((r) => r.id === selected)
   async function prepare(r: Receipt) {
     wait(true)
@@ -397,7 +398,7 @@ export function Evidence({ rows, jobs, analyst, initial, refresh, offline, openT
         >
           <option value="">All engagements</option>
           {jobs
-            .filter((j) => j.status === 'Active')
+            .filter((j) => j.status === 'Active' || j.status === 'Closed')
             .map((j) => (
               <option key={j.id} value={j.id}>
                 {j.code} · {j.name}
@@ -450,7 +451,7 @@ export function Evidence({ rows, jobs, analyst, initial, refresh, offline, openT
                   </td>
                   <td data-column="Working copy">
                     <State value={r.copy} />
-                    {analyst && r.original === 'Verified' && r.copy === 'Failed' && (
+                    {canEdit(r) && r.original === 'Verified' && r.copy === 'Failed' && (
                       <button className="receiptLink" disabled={busy} onClick={() => prepare(r)}>
                         Prepare copy
                       </button>
@@ -483,7 +484,7 @@ export function Evidence({ rows, jobs, analyst, initial, refresh, offline, openT
         <RecordPanel
           key={chosen.id}
           row={chosen}
-          analyst={analyst}
+          analyst={canEdit(chosen)}
           openTask={openTask}
           refresh={refresh}
           close={() => open('')}

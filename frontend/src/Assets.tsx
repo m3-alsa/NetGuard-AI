@@ -85,7 +85,7 @@ function History({ items }: { items: Decision[] }) {
 }
 
 export function Assets(props: Props) {
-  const choices = props.jobs.filter((j) => j.status === 'Active')
+  const choices = props.jobs.filter((j) => j.status === 'Active' || j.status === 'Closed')
   const [id, set] = useState(props.initial === 'All' ? '' : props.initial)
   const job = id ? choices.find((j) => j.id === id) : choices[0]
   return (
@@ -105,7 +105,12 @@ export function Assets(props: Props) {
         </select>
       </div>
       {job && !props.offline ? (
-        <Inventory key={job.id} id={job.id} {...props} />
+        <Inventory
+          key={job.id + job.status}
+          id={job.id}
+          {...props}
+          analyst={props.analyst && job.status === 'Active'}
+        />
       ) : (
         <p>Choose an available engagement to continue.</p>
       )}

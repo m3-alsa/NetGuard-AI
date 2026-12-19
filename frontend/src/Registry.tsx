@@ -4,6 +4,9 @@ import './registry.css'
 
 export type Client = Record<string, string>
 export type Engagement = {
+  closedAt?:string|null
+  finalNames?:Record<string,string>
+  deliveryStatus?:string
   reportReady?:boolean
   draft?:{accepted:boolean;approved:boolean;number:number;returned:boolean;notes:number}|null
   id: string
@@ -32,6 +35,7 @@ export type Engagement = {
 import type { Queue } from './Operations'
 type Props = {
   queue?:Queue
+  reports:(id:string)=>void
   drafts:(id:string)=>void
   assets:(id:string)=>void
   evidence:(id:string)=>void
@@ -65,7 +69,7 @@ function date(t: string) {
   return t ? new Date(t).toLocaleString('en-GB') : '—'
 }
 
-export function Registry({ drafts,assets,evidence,queue,openTasks,clientPage, manager, jobs, clients, accounts, refresh }: Props) {
+export function Registry({ reports,drafts,assets,evidence,queue,openTasks,clientPage, manager, jobs, clients, accounts, refresh }: Props) {
   const [query, search] = useState('')
   const [filter, setFilter] = useState('All')
   const [selected, pick] = useState('')
@@ -79,12 +83,22 @@ export function Registry({ drafts,assets,evidence,queue,openTasks,clientPage, ma
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
   const client = clients.find((c) => c.id === profile)
-  const item = jobs.find((j) => j.id === selected && j.status === 'Active')
+  const item = jobs.find((j) => j.id === selected && j.status !== 'Draft')
   const available = clients.filter((c) => !c.archived)
   const matches = (...values: string[]) =>
     values.join(' ').toLowerCase().includes(query.trim().toLowerCase())
+  const [employee, setEmployee] = useState('')
+  const [from, setFrom] = useState('')
+  const [through, setThrough] = useState('')
+  function archiveMatch(j: Engagement) {
+    if (filter !== 'Closed') return true
+    if (!j.closedAt) return false
+    const day = new Date(j.closedAt).toLocaleDateString('sv-SE')
+    return (!from || day >= from) && (!through || day <= through) &&
+      Object.values(j.finalNames || {}).join(' ').toLowerCase().includes(employee.trim().toLowerCase())
+  }
   const rows = jobs.filter(
-    (j) => (filter === 'All' || j.status === filter) && matches(j.code, j.organization, j.name),
+    (j) => (filter === 'All' || j.status === filter) && archiveMatch(j) && matches(j.code, j.organization, j.name),
   )
   const people = clients.filter(
     (c) =>
@@ -240,8 +254,8 @@ export function Registry({ drafts,assets,evidence,queue,openTasks,clientPage, ma
           Exclusions: j.exclusions || 'None',
           ...(manager
             ? {
-                Analyst: name(j.analyst),
-                Reviewer: name(j.reviewer),
+                Analyst: j.finalNames?.analyst || name(j.analyst),
+                Reviewer: j.finalNames?.reviewer || name(j.reviewer),
                 Attachment: file?.name || (j.pdf ? 'Contract PDF' : 'None'),
               }
             : {}),
@@ -259,8 +273,8 @@ export function Registry({ drafts,assets,evidence,queue,openTasks,clientPage, ma
   const tabs = clientPage
     ? ['All', 'Active', 'Archived']
     : manager
-      ? ['All', 'Draft', 'Active', 'In review', 'Closed']
-      : ['All', 'Active']
+      ? ['All', 'Draft', 'Active', 'Closed']
+      : ['All', 'Active', 'Closed']
   return (
     <div className="registry">
       <div className="heading">
@@ -297,6 +311,11 @@ export function Registry({ drafts,assets,evidence,queue,openTasks,clientPage, ma
           </button>
         ))}
       </div>
+      {filter === 'Closed' && <div className="archiveFilters">
+        <label>Archive employee<input type="search" value={employee} onChange={e=>setEmployee(e.target.value)}/></label>
+        <label>Closed from<input type="date" max={through} value={from} onChange={e=>setFrom(e.target.value)}/></label>
+        <label>Closed through<input type="date" min={from} value={through} onChange={e=>setThrough(e.target.value)}/></label>
+      </div>}
       <section className="staff">
         <div className="bar">
           <input
@@ -414,7 +433,9 @@ export function Registry({ drafts,assets,evidence,queue,openTasks,clientPage, ma
               </button>
             ))
           ) : tab === 'Reports' ? (
-            <p>Reports are not connected yet.</p>
+            related.some(j=>j.reportReady) ? related.filter(j=>j.reportReady).map(j=>
+              <button key={j.id} className="item" onClick={()=>reports(j.id)}>{j.code} · {j.name} · {j.deliveryStatus}</button>
+            ) : <p>No approved reports.</p>
           ) : (
             <>
               <p>Created · {date(client.created)}</p>
@@ -537,7 +558,8 @@ export function Registry({ drafts,assets,evidence,queue,openTasks,clientPage, ma
             <p>
               {item.status} · Authorization {item.permission}
             </p>
-            {queue&&<section><div className="bar"><h3>My tasks</h3><button className="primary" onClick={()=>openTasks(item.id,'')}>Open workspace</button></div>
+            {item.closedAt && <p>Closed · {date(item.closedAt)} · {Object.values(item.finalNames || {}).join(' · ')}</p>}
+            {queue&&item.status==='Active'&&<section><div className="bar"><h3>My tasks</h3><button className="primary" onClick={()=>openTasks(item.id,'')}>Open workspace</button></div>
             {queue.items.filter(t=>t.engagement===item.id).map(t=><button key={t.id} className="item" onClick={()=>openTasks(item.id,t.id)}>T{t.number} · {t.name} · {t.status}</button>)}</section>}
             <button onClick={()=>evidence("job:"+item.id)}><Icon name="archive"/>View evidence</button>
             <button onClick={()=>assets(item.id)}><Icon name="database"/>View assets</button>
@@ -545,6 +567,7 @@ export function Registry({ drafts,assets,evidence,queue,openTasks,clientPage, ma
             {summary(item)}
             {manager && (
               <>
+                {manager&&item.reportReady&&<button onClick={()=>reports(item.id)}>Open report</button>}
                 {manager&&item.reportReady&&<a href={'/api/v1/engagements/'+item.id+'/report/document'}>Download approved Word</a>}
                 {item.pdf && (
                   <a href={'/api/v1/engagements/' + item.id + '/contract.pdf'}>Download contract PDF</a>
@@ -557,7 +580,7 @@ export function Registry({ drafts,assets,evidence,queue,openTasks,clientPage, ma
                     {date(ev.time)}
                   </p>
                 ))}
-                <form onSubmit={reassign}>
+                {item.status==='Active'&&<form onSubmit={reassign}>
                   <h3>Change assignment</h3>
                   <label>
                     Role
@@ -582,7 +605,7 @@ export function Registry({ drafts,assets,evidence,queue,openTasks,clientPage, ma
                   <button disabled={busy} className="primary">
                     Confirm change
                   </button>
-                </form>
+                </form>}
               </>
             )}
           </Dialog>

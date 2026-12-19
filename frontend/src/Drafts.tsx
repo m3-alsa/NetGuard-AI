@@ -98,9 +98,21 @@ export function Drafts(props: Props) {
   const [stage, setStage] = useState('All')
   const [selected, select] = useState(props.initial === 'All' ? '' : props.initial)
   const priority = (j: Props['jobs'][number]) =>
-    j.draft?.accepted ? 3 : !j.draft ? 2 : Number(j.draft.returned !== props.analyst)
-  const jobs = props.jobs.filter((j) => j.status === 'Active').sort((a, b) => priority(a) - priority(b))
+    j.deliveryStatus === 'Under correction'
+      ? -1
+      : j.status === 'Closed'
+        ? 4
+        : j.draft?.accepted
+          ? 3
+          : !j.draft
+            ? 2
+            : Number(j.draft.returned !== props.analyst)
+  const jobs = props.jobs
+    .filter((j) => j.status === 'Active' || j.status === 'Closed')
+    .sort((a, b) => priority(a) - priority(b))
   function stageName(j: Props['jobs'][number]) {
+    if (j.deliveryStatus === 'Under correction') return 'Under correction'
+    if (j.status === 'Closed') return 'Closed'
     return !j.draft
       ? 'In progress'
       : j.draft.approved
@@ -137,7 +149,7 @@ export function Drafts(props: Props) {
               {j.code} · {j.name}
               {j.draft
                 ? j.draft.approved
-                  ? ' · Report approved'
+                  ? ' · ' + stageName(j)
                   : j.draft.accepted
                     ? ' · Report editor'
                     : j.draft.returned
@@ -152,7 +164,16 @@ export function Drafts(props: Props) {
         <details className="ibox">
           <summary>Review queue · {jobs.length} assignments</summary>
           <select aria-label="Review stage" value={stage} onChange={(e) => setStage(e.target.value)}>
-            {['All', 'Awaiting review', 'In editing', 'Returned', 'Approved', 'In progress'].map((s) => (
+            {[
+              'All',
+              'Awaiting review',
+              'In editing',
+              'Returned',
+              'Approved',
+              'Under correction',
+              'Closed',
+              'In progress',
+            ].map((s) => (
               <option key={s}>{s}</option>
             ))}
           </select>
@@ -185,7 +206,11 @@ export function Drafts(props: Props) {
         </details>
       )}
       {job && !props.offline ? (
-        <Workspace key={job.id} {...props} initial={job.id} />
+        <Workspace
+          key={job.id + job.status + (job.status === 'Closed' ? job.deliveryStatus : '')}
+          {...props}
+          initial={job.id}
+        />
       ) : (
         <p>No available engagement.</p>
       )}
@@ -751,7 +776,7 @@ function Workspace(props: Props) {
       {receipt && (
         <RecordPanel
           row={receipts.find((r) => r.id === receipt.id) ?? receipt}
-          analyst={analyst}
+          analyst={analyst && props.jobs.some((j) => j.id === initial && j.status === 'Active')}
           close={() => inspect(undefined)}
           refresh={async () => {
             await refresh()

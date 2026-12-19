@@ -11,7 +11,17 @@ from uuid import uuid4
 from flask import Blueprint, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import assets, drafts, engagements, evidence, knowledge, review, storage, tasks
+from . import (
+    assets,
+    delivery,
+    drafts,
+    engagements,
+    evidence,
+    knowledge,
+    review,
+    storage,
+    tasks,
+)
 
 routes = Blueprint("access", __name__, url_prefix="/api/v1")
 COOKIE = "__Host-ng"
@@ -59,6 +69,7 @@ def initialize():
         knowledge.initialize(cur)
         drafts.initialize(cur)
         review.initialize(cur)
+        delivery.initialize(cur)
 
 
 def audit(cur, event, subject, actor=None):
@@ -189,6 +200,7 @@ def authorize():
         allowed = (
             request.endpoint == "access.preferences"
             or request.endpoint == "engagements.listing"
+            or (request.blueprint == "delivery" and role == "manager")
             or (
                 request.blueprint == "reports"
                 and (

@@ -7,6 +7,8 @@ type Judgment = { severity: string; priority: string; reason: string }
 type Branding = { organization: string; header: string; footer: string; logo: string }
 type Working = { summary: string; map: boolean; recommendations: Record<string, string> }
 type State = {
+  closed: boolean
+  request: { reason: string; details: string } | null
   number: number
   version: number
   working: Working
@@ -154,6 +156,13 @@ export function Report({
   }, [path])
   if (!state || !working) return <p role="status">{error || 'Loading report…'}</p>
   const { brand, approved, judgments } = state
+  if (state.closed && !state.request)
+    return (
+      <section className="report ibox">
+        <h2>Archived report</h2>
+        <a href={'/api/v1/' + path + '/document'}>Download approved Word</a>
+      </section>
+    )
   const dirty = JSON.stringify(working) !== JSON.stringify(state.working)
   const findings = Object.entries(snapshot.inventory.cases)
   async function persist(approve: boolean) {
@@ -161,7 +170,9 @@ export function Report({
     fail('')
     tell('')
     try {
-      if (approve) await api(path + '/approve', { version: state!.version, reason })
+      if (approve && state!.closed)
+        await api(path + '/correction', { version: state!.version, reason, working })
+      else if (approve) await api(path + '/approve', { version: state!.version, reason })
       else await api(path + '/working-copy', { version: state!.version, working }, 'PUT')
       show(false)
       explain('')
@@ -195,6 +206,13 @@ export function Report({
   }
   return (
     <section className="report ibox" id="editor">
+      {state.request && (
+        <div className="warning">
+          <strong>Correction requested · {state.request.reason}</strong>
+          <p>{state.request.details}</p>
+          {state.closed && <p>Closed assessment. Confirm to save and approve the correction together.</p>}
+        </div>
+      )}
       <div className="bar">
         <div>
           <h2>Report editor</h2>
@@ -205,12 +223,14 @@ export function Report({
         </div>
         <div className="actions">
           {approved && <a href={'/api/v1/' + path + '/document'}>Download approved Word</a>}
-          <button disabled={busy || !dirty} onClick={() => persist(false)}>
-            Save report
-          </button>
+          {!state.closed && (
+            <button disabled={busy || !dirty} onClick={() => persist(false)}>
+              Save report
+            </button>
+          )}
           <button
             className="primary"
-            disabled={busy || dirty || !working.summary.trim() || !!state.blocked.length}
+            disabled={busy || (dirty && !state.closed) || !working.summary.trim() || !!state.blocked.length}
             onClick={() => show(true)}
           >
             {approved ? 'Correct report' : 'Approve report'}
@@ -250,7 +270,7 @@ export function Report({
                 {judgments[key]?.severity || c.severity || c.analysis.reference?.severity || 'Unrated'} ·{' '}
                 {judgments[key]?.reason}
               </p>
-              {c.status === 'Confirmed' && c.definition === 'owner-missing' && (
+              {!state.closed && c.status === 'Confirmed' && c.definition === 'owner-missing' && (
                 <div className="advice">
                   {suggestion ? (
                     <>

@@ -35,23 +35,23 @@ def initialize(cur):
             FOR EACH ROW EXECUTE FUNCTION guard_draft()""")
 
 
-def authorize(cur, eid):
+def authorize(cur, eid, *, correction=False):
     """Lock the engagement first, then re-check current assignments and session."""
     cur.execute(
-        """SELECT e.number,e.data,e.dictionary_version,c.profile->>'name'
+        """SELECT e.number,e.data,e.dictionary_version,c.profile->>'name',e.closed_at
         FROM engagement e JOIN client c ON c.id=e.client_id
         WHERE e.id=%s AND approved IS NOT NULL"""
         + (" FOR SHARE OF e" if request.method == "GET" else " FOR UPDATE OF e"),
         (eid,),
     )
     row = cur.fetchone()
-    if not row:
+    if not row or (row[4] and request.method != "GET" and not correction):
         return None
     cur.execute(
         """SELECT a.role,a.id,u.id,u.display_name,
         u.session_digest=%s AND u.session_expiry>now()
         FROM assignment a JOIN account u ON u.id=a.user_id AND u.role=a.role
-        WHERE a.engagement_id=%s AND a.end_at IS NULL AND u.active FOR SHARE OF a""",
+        WHERE a.engagement_id=%s AND (a.end_at IS NULL OR a.final_name IS NOT NULL) AND u.active FOR SHARE OF a""",
         (g.key, eid),
     )
     people = {}
@@ -61,12 +61,13 @@ def authorize(cur, eid):
         people[role] = {"id": str(user), "name": name, "assignment": str(assignment)}
     if g.user["role"] not in people:
         return None
-    number, data, dictionary, organization = row
+    number, data, dictionary, organization, closed = row
     return {
         "id": str(eid),
         "code": f"E{number:04}",
         "organization": organization,
         "dictionary": dictionary,
+        "closed": bool(closed),
         "people": people,
         **{k: data[k] for k in ("name", "start", "end", "scope", "exclusions")},
     }

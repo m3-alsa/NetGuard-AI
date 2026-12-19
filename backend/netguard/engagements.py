@@ -255,8 +255,10 @@ def listing(eid=None):
     with storage.transaction() as cur:
         cur.execute(
             """SELECT e.id,e.number,e.client_id,c.profile->>'name',e.version,e.data,e.step,e.approved,
-        e.document IS NOT NULL,
-        (SELECT jsonb_object_agg(role,user_id) FROM assignment WHERE engagement_id=e.id AND end_at IS NULL),
+        e.document IS NOT NULL,e.closed_at,
+        (SELECT jsonb_object_agg(role,final_name) FROM assignment WHERE engagement_id=e.id AND final_name IS NOT NULL),
+        (SELECT status FROM current_delivery WHERE engagement_id=e.id),
+        (SELECT jsonb_object_agg(role,user_id) FROM assignment WHERE engagement_id=e.id AND (end_at IS NULL OR final_name IS NOT NULL)),
         (SELECT jsonb_agg(jsonb_build_object('event',message,'time',occurred,'by',a.display_name) ORDER BY h.id)
           FROM engagement_event h JOIN account a ON h.actor=a.id WHERE engagement_id=e.id AND %s),
         (SELECT jsonb_build_object('number',d.number,'accepted',p.accepted IS NOT NULL,'approved',p.approved IS NOT NULL,'returned',r.draft_id IS NOT NULL,
@@ -265,9 +267,9 @@ def listing(eid=None):
          WHERE d.engagement_id=e.id ORDER BY d.number DESC LIMIT 1)
         FROM engagement e JOIN client c ON c.id=e.client_id
         WHERE (%s OR e.id=%s) AND (%s OR EXISTS(
-          SELECT 1 FROM assignment WHERE engagement_id=e.id AND user_id=%s AND end_at IS NULL))
+          SELECT 1 FROM assignment WHERE engagement_id=e.id AND user_id=%s AND role=%s AND (end_at IS NULL OR final_name IS NOT NULL)))
         ORDER BY e.number DESC""",
-            (manager, eid is None, eid, manager, g.user["id"]),
+            (manager, eid is None, eid, manager, g.user["id"], g.user["role"]),
         )
         items = []
         for (
@@ -280,6 +282,9 @@ def listing(eid=None):
             step,
             approved,
             pdf,
+            closed,
+            final_names,
+            delivery_status,
             people,
             events,
             draft,
@@ -290,18 +295,26 @@ def listing(eid=None):
             elif approved:
                 d.update(analyst="", reviewer="")
                 d.update(people or {})
-                d["reportReady"]=bool(draft and draft["approved"])
+                d["reportReady"] = bool(draft and draft["approved"])
+            if manager or g.user["role"] == "reviewer":
+                d["deliveryStatus"] = delivery_status
             items.append(
                 dict(
                     d,
+                    closedAt=closed.isoformat() if closed else None,
+                    finalNames=final_names or {},
                     id=str(i),
                     code=f"E{n:04}",
                     client=str(c),
                     organization=name,
                     version=v,
                     step=step,
-                    status="Active" if approved else "Draft",
-                    permission=period(d, datetime.now(UTC)) if approved else "Pending",
+                    status="Closed" if closed else "Active" if approved else "Draft",
+                    permission="Closed"
+                    if closed
+                    else period(d, datetime.now(UTC))
+                    if approved
+                    else "Pending",
                     pdf=manager and pdf,
                     events=events or [],
                 )
@@ -324,7 +337,7 @@ def save(eid=None, action="draft"):
             return invalid("Session expired.", 401)
         if eid:
             cur.execute(
-                "SELECT version,approved,client_id FROM engagement WHERE id=%s FOR UPDATE",
+                "SELECT version,approved,client_id FROM engagement WHERE id=%s AND closed_at IS NULL FOR UPDATE",
                 (eid,),
             )
             row = cur.fetchone()

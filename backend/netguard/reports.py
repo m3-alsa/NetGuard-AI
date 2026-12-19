@@ -46,9 +46,10 @@ def template():
         return body
 
 
-def read(cur, eid):
+def read(cur, eid, *, correction=False):
     """Resolve a report only through the current reviewer assignment."""
-    if not drafts.authorize(cur, eid):
+    job = drafts.authorize(cur, eid, correction=correction)
+    if not job:
         return None
     cur.execute(
         """SELECT d.snapshot,d.number,p.version,p.working,p.judgments,p.saved,
@@ -72,7 +73,13 @@ def read(cur, eid):
         suggestion,
         reviewer,
     ) = row
+    cur.execute(
+        "SELECT correction FROM current_delivery WHERE engagement_id=%s", (eid,)
+    )
+    pending = cur.fetchone()
     return snapshot, {
+        "closed": job["closed"],
+        "request": pending[0] if pending else None,
         "number": number,
         "version": version,
         "working": working,
@@ -130,10 +137,12 @@ def valid_copy(data, snapshot):
 
 @routes.put(BASE + "/working-copy")
 @routes.post(BASE + "/approve")
+@routes.post(BASE + "/correction")
 def save(eid):
-    """A correction swaps bytes and records hashes in the same transaction."""
+    """Only an explicit manager request permits a report-only correction in the archive."""
+    correction = request.path.endswith("/correction")
     with storage.transaction() as cur:
-        record = read(cur, eid)
+        record = read(cur, eid, correction=correction)
         if not record:
             return invalid("No accepted draft available.", 404)
         snapshot, state = record
@@ -142,6 +151,12 @@ def save(eid):
             or state["version"] != g.body["version"]
         ):
             return invalid("Report changed. Reload before editing.", 409)
+        if correction:
+            if not state["closed"] or not state["request"]:
+                return invalid("No authorized archive correction.", 409)
+            if not valid_copy(g.body.get("working"), snapshot):
+                return invalid("Invalid correction.")
+            state["working"] = g.body["working"]
         if request.method == "PUT":
             data = g.body.get("working")
             if not valid_copy(data, snapshot):
@@ -178,8 +193,8 @@ def save(eid):
                 )
             cur.execute(
                 """UPDATE report SET document=%s,digest=%s,approved=clock_timestamp(),
-                approved_by=%s,version=version+1 WHERE engagement_id=%s""",
-                (raw, digest, g.user["id"], eid),
+                approved_by=%s,working=%s,saved=clock_timestamp(),version=version+1 WHERE engagement_id=%s""",
+                (raw, digest, g.user["id"], json.dumps(state["working"]), eid),
             )
         return {"version": state["version"] + 1}
 
@@ -256,6 +271,8 @@ def suggest(eid):
                 return invalid(
                     "Local suggestion unavailable. Continue editing manually.", 503
                 )
+            if not drafts.authorize(cur, eid):
+                return invalid("Report unavailable.", 404)
             text = result.text
             cur.execute(
                 "UPDATE report SET suggestion=%s WHERE engagement_id=%s", (text, eid)

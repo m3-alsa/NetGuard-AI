@@ -219,7 +219,7 @@ def decide(tid):
 def tick(cur):
     # Lock the engagement before the task, matching the HTTP decision path.
     cur.execute("""SELECT e.id,e.data FROM engagement e JOIN analyst_task t ON e.id=t.engagement_id
-     WHERE t.state->>'status'='Running' ORDER BY t.updated LIMIT 1 FOR UPDATE OF e SKIP LOCKED""")
+     WHERE e.closed_at IS NULL AND t.state->>'status'='Running' ORDER BY t.updated LIMIT 1 FOR UPDATE OF e SKIP LOCKED""")
     row = cur.fetchone()
     if not row:
         return

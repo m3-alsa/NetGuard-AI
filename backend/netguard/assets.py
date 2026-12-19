@@ -261,7 +261,7 @@ def inventory(eid):
     with storage.transaction() as cur:
         cur.execute(
             """SELECT id FROM engagement WHERE id=%s AND approved IS NOT NULL"""
-            + (" FOR UPDATE" if writing else " FOR SHARE"),
+            + (" AND closed_at IS NULL FOR UPDATE" if writing else " FOR SHARE"),
             (eid,),
         )
         if not cur.fetchone():
@@ -269,7 +269,7 @@ def inventory(eid):
         if g.user["role"] != "manager":
             cur.execute(
                 """SELECT 1 FROM assignment a JOIN account u ON a.user_id=u.id
-              WHERE a.engagement_id=%s AND a.end_at IS NULL AND u.id=%s AND a.role=%s
+              WHERE a.engagement_id=%s AND (a.end_at IS NULL OR a.final_name IS NOT NULL) AND u.id=%s AND a.role=%s
               AND u.role=a.role AND u.active AND u.session_digest=%s AND u.session_expiry>now()
               FOR SHARE OF a""",
                 (eid, g.user["id"], g.user["role"], g.key),

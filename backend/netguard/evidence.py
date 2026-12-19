@@ -155,8 +155,9 @@ def capture(cur, t, rows):
 
 
 def tick(cur):
-    cur.execute("""SELECT state,original,working,sha256 FROM evidence WHERE state->>'reading'='Reading'
-       ORDER BY captured FOR UPDATE SKIP LOCKED LIMIT 1""")
+    cur.execute("""SELECT state,original,working,sha256 FROM evidence v JOIN engagement e ON e.id=v.engagement_id
+       WHERE e.closed_at IS NULL AND state->>'reading'='Reading'
+       ORDER BY captured FOR UPDATE OF e,v SKIP LOCKED LIMIT 1""")
     row = cur.fetchone()
     if not row:
         return
@@ -235,7 +236,7 @@ def authorized(cur, evid=None, lock=False):
         """SELECT v.state,v.original,v.sha256 FROM evidence v
         WHERE (%s OR v.id=%s) AND (%s OR EXISTS(
         SELECT 1 FROM assignment a WHERE a.engagement_id=v.engagement_id
-        AND a.user_id=%s AND a.role=%s AND a.end_at IS NULL))
+        AND a.user_id=%s AND a.role=%s AND (a.end_at IS NULL OR a.final_name IS NOT NULL)))
         ORDER BY v.captured DESC"""
         + (" FOR UPDATE OF v" if lock else ""),
         (evid is None, evid, g.user["role"] == "manager", g.user["id"], g.user["role"]),
