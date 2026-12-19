@@ -69,4 +69,4 @@ python scripts/check_browser.py
 
 يشغّل check_browser بيئة Docker مؤقتة بقاعدة مستقلة على ذاكرة مؤقتة وواجهة على 127.0.0.1:5183 ثم يوقفها. تُحفظ لقطات الاختبار في test-results خارج Git.
 
-[اختبار الأساس](docs/development/TASK-001.md) · [اختبار الحسابات](docs/development/TASK-002.md) · [مراجعة التكليفات](docs/development/TASK-003.md) · [تجربة مهام المحلل](docs/development/TASK-004.md) · [مراجعة الأدلة](docs/development/TASK-005.md) · [المكونات المحلية وتراخيصها](docs/third-party.md)
+[اختبار الأساس](docs/development/TASK-001.md) · [اختبار الحسابات](docs/development/TASK-002.md) · [مراجعة التكليفات](docs/development/TASK-003.md) · [تجربة مهام المحلل](docs/development/TASK-004.md) · [مراجعة الأدلة](docs/development/TASK-005.md) · [مراجعة الأصول](docs/development/TASK-006.md) · [المكونات المحلية وتراخيصها](docs/third-party.md)
