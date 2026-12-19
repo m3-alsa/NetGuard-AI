@@ -11,7 +11,7 @@ from uuid import uuid4
 from flask import Blueprint, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import assets, drafts, engagements, evidence, knowledge, storage, tasks
+from . import assets, drafts, engagements, evidence, knowledge, review, storage, tasks
 
 routes = Blueprint("access", __name__, url_prefix="/api/v1")
 COOKIE = "__Host-ng"
@@ -58,6 +58,7 @@ def initialize():
         assets.initialize(cur)
         knowledge.initialize(cur)
         drafts.initialize(cur)
+        review.initialize(cur)
 
 
 def audit(cur, event, subject, actor=None):
@@ -147,6 +148,10 @@ def authorize():
             not in {request.host_url.rstrip("/"), os.environ.get("NG_UI_ORIGIN")}
         ):
             return error("ORIGIN", "Use the local application.", 403)
+        if request.blueprint == "reports":
+            request.max_content_length = (
+                420000 if request.endpoint == "reports.template" else 64000
+            )
         if request.blueprint == "knowledge":
             request.max_content_length = 140000
         if request.blueprint in ("engagements", "drafts"):
@@ -184,6 +189,16 @@ def authorize():
         allowed = (
             request.endpoint == "access.preferences"
             or request.endpoint == "engagements.listing"
+            or (
+                request.blueprint == "reports"
+                and (
+                    (
+                        role == "manager"
+                        and request.endpoint in ("reports.template", "reports.document")
+                    )
+                    or (role == "reviewer" and request.endpoint != "reports.template")
+                )
+            )
             or (
                 request.blueprint == "drafts"
                 and role in ("analyst", "reviewer")

@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from flask import Blueprint, g, request
 
-from . import asset_samples, assets, evidence, storage
+from . import asset_samples, assets, evidence, review, storage
 from .engagements import invalid
 
 routes = Blueprint(
@@ -76,8 +76,8 @@ def versions(cur, eid):
     """Preserve original author names even after reassignment or account changes."""
     cur.execute(
         """SELECT d.id,d.number,d.author,d.author_name,d.submitted,
-            r.reviewer_name,r.decided,r.reason,r.notes
-        FROM draft_version d LEFT JOIN draft_return r ON r.draft_id=d.id
+            r.reviewer_name,r.decided,r.reason,r.notes,p.accepted
+        FROM draft_version d LEFT JOIN draft_return r ON r.draft_id=d.id LEFT JOIN report p ON p.draft_id=d.id
         WHERE d.engagement_id=%s ORDER BY d.number DESC""",
         (eid,),
     )
@@ -86,6 +86,7 @@ def versions(cur, eid):
             "id": str(uid),
             "number": number,
             "authorId": str(author),
+            "accepted": accepted.isoformat() if accepted else None,
             "author": name,
             "time": at.isoformat(),
             "decision": None
@@ -97,7 +98,7 @@ def versions(cur, eid):
                 "notes": notes,
             },
         }
-        for uid, number, author, name, at, reviewer, decided, reason, notes in cur.fetchall()
+        for uid, number, author, name, at, reviewer, decided, reason, notes, accepted in cur.fetchall()
     ]
 
 
@@ -268,8 +269,12 @@ def detail(eid, did):
         if request.method == "GET":
             return snapshot
         current = versions(cur, eid)[0]
-        if current["id"] != str(did) or current["decision"]:
+        if current["id"] != str(did) or current["decision"] or current["accepted"]:
             return invalid("Draft already reviewed.", 409)
+        if g.body.get("action") == "accept":
+            return review.accept(
+                cur, eid, did, snapshot, job["people"]["reviewer"], g.body
+            )
         reason = g.body.get("reason")
         notes = g.body.get("notes", [])
         keys = {f"{did}:{k}" for k in snapshot["inventory"]["cases"]}

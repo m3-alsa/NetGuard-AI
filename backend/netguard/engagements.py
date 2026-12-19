@@ -259,9 +259,9 @@ def listing(eid=None):
         (SELECT jsonb_object_agg(role,user_id) FROM assignment WHERE engagement_id=e.id AND end_at IS NULL),
         (SELECT jsonb_agg(jsonb_build_object('event',message,'time',occurred,'by',a.display_name) ORDER BY h.id)
           FROM engagement_event h JOIN account a ON h.actor=a.id WHERE engagement_id=e.id AND %s),
-        (SELECT jsonb_build_object('number',d.number,'returned',r.draft_id IS NOT NULL,
+        (SELECT jsonb_build_object('number',d.number,'accepted',p.accepted IS NOT NULL,'approved',p.approved IS NOT NULL,'returned',r.draft_id IS NOT NULL,
             'notes',coalesce(jsonb_array_length(r.notes),0))
-         FROM draft_version d LEFT JOIN draft_return r ON r.draft_id=d.id
+         FROM draft_version d LEFT JOIN draft_return r ON r.draft_id=d.id LEFT JOIN report p ON p.draft_id=d.id
          WHERE d.engagement_id=e.id ORDER BY d.number DESC LIMIT 1)
         FROM engagement e JOIN client c ON c.id=e.client_id
         WHERE (%s OR e.id=%s) AND (%s OR EXISTS(
@@ -290,6 +290,7 @@ def listing(eid=None):
             elif approved:
                 d.update(analyst="", reviewer="")
                 d.update(people or {})
+                d["reportReady"]=bool(draft and draft["approved"])
             items.append(
                 dict(
                     d,

@@ -1,6 +1,6 @@
 x-python: &python
   image: netguard-dev-python:local
-  environment:
+  environment: &app-env
     POSTGRES_HOST: db
     NG_UI_ORIGIN: http://127.0.0.1:5173
     POSTGRES_USER: ${POSTGRES_USER:?required}
@@ -19,6 +19,10 @@ services:
   api:
     <<: *python
     build: ./backend
+    environment:
+      <<: *app-env
+      LM_API_TOKEN: ${LM_API_TOKEN:-}
+      NG_LM_MODEL: ${NG_LM_MODEL:-}
     ports:
       - "127.0.0.1:5050:5050"
     healthcheck:

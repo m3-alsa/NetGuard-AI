@@ -4,7 +4,8 @@ import './registry.css'
 
 export type Client = Record<string, string>
 export type Engagement = {
-  draft?:{number:number;returned:boolean;notes:number}|null
+  reportReady?:boolean
+  draft?:{accepted:boolean;approved:boolean;number:number;returned:boolean;notes:number}|null
   id: string
   code: string
   organization: string
@@ -544,6 +545,7 @@ export function Registry({ drafts,assets,evidence,queue,openTasks,clientPage, ma
             {summary(item)}
             {manager && (
               <>
+                {manager&&item.reportReady&&<a href={'/api/v1/engagements/'+item.id+'/report/document'}>Download approved Word</a>}
                 {item.pdf && (
                   <a href={'/api/v1/engagements/' + item.id + '/contract.pdf'}>Download contract PDF</a>
                 )}

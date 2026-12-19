@@ -3,6 +3,7 @@ import { api, Dialog, Icon } from './shared'
 import { Assets, type Model } from './Assets'
 import { RecordPanel, type Receipt, type Run } from './Evidence'
 import type { Queue } from './Operations'
+import { Acceptance, Report } from './Report'
 import './drafts.css'
 
 type Props = ComponentProps<typeof Assets> & { refresh: () => Promise<void> }
@@ -11,10 +12,11 @@ type Version = {
   id: string
   number: number
   time: string
+  accepted: string | null
   author: string
   decision: null | { reviewer: string; time: string; reason: string; notes: Note[] }
 }
-type Snapshot = {
+export type Snapshot = {
   job: {
     name: string
     organization: string
@@ -50,7 +52,7 @@ function jump(id: string) {
   if (node instanceof HTMLDetailsElement) node.open = true
   node?.scrollIntoView({ block: 'start' })
 }
-const status = (v: Version) => (v.decision ? 'Returned' : 'Awaiting review')
+const status = (v: Version) => (v.accepted ? 'Accepted' : v.decision ? 'Returned' : 'Awaiting review')
 const sections = ['Coverage', 'Evidence', 'Assets', 'Findings']
 
 // Stable domain keys match the two editions. Labels and display names never establish identity.
@@ -93,9 +95,22 @@ function compare(before: Snapshot, after: Snapshot) {
 }
 
 export function Drafts(props: Props) {
+  const [stage, setStage] = useState('All')
   const [selected, select] = useState(props.initial === 'All' ? '' : props.initial)
-  const priority = (j: Props['jobs'][number]) => (!j.draft ? 2 : Number(j.draft.returned !== props.analyst))
+  const priority = (j: Props['jobs'][number]) =>
+    j.draft?.accepted ? 3 : !j.draft ? 2 : Number(j.draft.returned !== props.analyst)
   const jobs = props.jobs.filter((j) => j.status === 'Active').sort((a, b) => priority(a) - priority(b))
+  function stageName(j: Props['jobs'][number]) {
+    return !j.draft
+      ? 'In progress'
+      : j.draft.approved
+        ? 'Approved'
+        : j.draft.accepted
+          ? 'In editing'
+          : j.draft.returned
+            ? 'Returned'
+            : 'Awaiting review'
+  }
   const job = jobs.find((j) => j.id === selected) || (!selected ? jobs[0] : undefined)
   useEffect(() => {
     if (!selected && job) select(job.id)
@@ -121,14 +136,54 @@ export function Drafts(props: Props) {
             <option value={j.id} key={j.id}>
               {j.code} · {j.name}
               {j.draft
-                ? j.draft.returned
-                  ? ' · Returned (' + j.draft.notes + ')'
-                  : ' · Awaiting review'
+                ? j.draft.approved
+                  ? ' · Report approved'
+                  : j.draft.accepted
+                    ? ' · Report editor'
+                    : j.draft.returned
+                      ? ' · Returned (' + j.draft.notes + ')'
+                      : ' · Awaiting review'
                 : ''}
             </option>
           ))}
         </select>
       </div>
+      {!props.analyst && jobs.length > 0 && (
+        <details className="ibox">
+          <summary>Review queue · {jobs.length} assignments</summary>
+          <select aria-label="Review stage" value={stage} onChange={(e) => setStage(e.target.value)}>
+            {['All', 'Awaiting review', 'In editing', 'Returned', 'Approved', 'In progress'].map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Engagement</th>
+                  <th>Version</th>
+                  <th>Stage</th>
+                </tr>
+              </thead>
+              <tbody>
+                {jobs
+                  .filter((j) => stage === 'All' || stageName(j) === stage)
+                  .map((j) => (
+                    <tr key={j.id}>
+                      <td>
+                        <button onClick={() => select(j.id)}>
+                          {j.code} · {j.name}
+                        </button>
+                      </td>
+                      <td>{j.draft?.number || '—'}</td>
+                      <td>{stageName(j)}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
       {job && !props.offline ? (
         <Workspace key={job.id} {...props} initial={job.id} />
       ) : (
@@ -144,6 +199,7 @@ function Workspace(props: Props) {
   const [data, set] = useState<View>()
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
+  const [accepting, accept] = useState(false)
   const [dialog, show] = useState(false)
   const [reason, explain] = useState('')
   const [notes, annotate] = useState<Note[]>([])
@@ -221,7 +277,8 @@ function Workspace(props: Props) {
   const returned = version || latest
   const decision = returned?.decision
   const writable = analyst && !version
-  const canReturn = !analyst && version && version.id === latest?.id && !version.decision
+  const canReturn =
+    !analyst && version && version.id === latest?.id && !version.decision && !version.accepted
   const changes = before ? compare(before, s) : []
   const visible = (section: string, key: string) =>
     !changesOnly || changes.some((c) => c.section === section && c.key === key)
@@ -312,6 +369,21 @@ function Workspace(props: Props) {
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
+      {accepting && version && canReturn && (
+        <Acceptance
+          path={path + '/' + version.id + '/decision'}
+          snapshot={s}
+          close={() => accept(false)}
+          accepted={async () => {
+            accept(false)
+            await load(undefined, 'editor')
+            void refresh()
+          }}
+        />
+      )}
+      {!analyst && version?.accepted && (
+        <Report id={initial} draftId={version.id} snapshot={s} refresh={refresh} />
+      )}
       {decision && (
         <section className="ibox returned">
           <h2>
@@ -377,6 +449,11 @@ function Workspace(props: Props) {
           {writable && (
             <button className="primary" disabled={!!blockers.length || busy} onClick={() => show(true)}>
               {submitLabel}
+            </button>
+          )}
+          {canReturn && (
+            <button className="primary" disabled={busy} onClick={() => accept(true)}>
+              Accept draft
             </button>
           )}
           {canReturn && (
@@ -533,12 +610,27 @@ function Workspace(props: Props) {
                   {run.issues?.join(' · ')}
                 </p>
               ))}
-              {writable && <button onClick={() => inspect(r)}>Open source</button>}
+              {(writable || !analyst) && (
+                <button onClick={() => inspect(r)}>
+                  {writable ? 'Open source' : 'Inspect live evidence'}
+                </button>
+              )}
             </details>
           ))}
       </section>
       <section className="ibox" id="Assets">
         <h2>Assets & services</h2>
+        {!analyst && version && Object.keys(inv.assets).length > 0 && (
+          <details>
+            <summary>Submitted map · v{version.number}</summary>
+            <img
+              loading="lazy"
+              style={{ width: '100%', maxWidth: 700 }}
+              src={'/api/v1/' + path + '/' + version.id + '/map.png'}
+              alt="Submitted asset relationships"
+            />
+          </details>
+        )}
         {Object.values(inv.assets).map((a) => {
           const fields = Object.entries(inv.fields).filter(
             ([k]) => k.startsWith(a.id + '/') && visible('Assets', k),

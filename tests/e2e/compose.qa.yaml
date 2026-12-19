@@ -7,6 +7,8 @@ services:
   api:
     image: netguard-qa-python:local
     environment:
+      LM_API_TOKEN: ""
+      NG_LM_MODEL: ""
       NG_UI_ORIGIN: http://127.0.0.1:5183
     ports: !reset []
   worker:

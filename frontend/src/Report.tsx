@@ -1,0 +1,452 @@
+import { useState, useEffect } from 'react'
+import { api, Dialog, Icon } from './shared'
+import type { Snapshot } from './Drafts'
+import './report.css'
+
+type Judgment = { severity: string; priority: string; reason: string }
+type Branding = { organization: string; header: string; footer: string; logo: string }
+type Working = { summary: string; map: boolean; recommendations: Record<string, string> }
+type State = {
+  number: number
+  version: number
+  working: Working
+  judgments: Record<string, Judgment>
+  saved: string
+  approved: string | null
+  digest: string | null
+  brand: Branding
+  blocked: string[]
+  suggestion: string | null
+  corrections: { time: string; reason: string; actor: string; old: string; new: string }[]
+}
+
+export function Acceptance({
+  path,
+  snapshot,
+  close,
+  accepted,
+}: {
+  path: string
+  snapshot: Snapshot
+  close: () => void
+  accepted: () => Promise<void>
+}) {
+  const [choices, set] = useState<Record<string, Judgment>>({})
+  const [error, fail] = useState('')
+  const [busy, wait] = useState(false)
+  async function accept() {
+    wait(true)
+    try {
+      await api(path, { action: 'accept', judgments: choices })
+      await accepted()
+    } catch (e) {
+      fail((e as Error).message)
+      wait(false)
+    }
+  }
+  return (
+    <Dialog
+      title="Accept assessment"
+      close={() => {
+        if (!busy) close()
+      }}
+    >
+      <p>
+        Verify evidence and freeze your decisions. Acceptance opens the report editor and ends the return
+        cycle.
+      </p>
+      {Object.entries(snapshot.inventory.cases).map(([key, c]) => {
+        const ref = c.analysis.reference
+        const choice = choices[key] || { severity: '', priority: '', reason: '' }
+        const update = (patch: Partial<Judgment>) => set({ ...choices, [key]: { ...choice, ...patch } })
+        return (
+          <div className="judgment" key={key}>
+            <h3>{key}</h3>
+            <p>
+              {c.status} · Observed {c.severity || 'Unrated'} · {ref?.source || 'Reference'}{' '}
+              {ref?.severity || 'Unrated'}
+            </p>
+            {c.analysis.conflict && <p className="warning">Resolve severity conflict to accept.</p>}
+            <label>
+              Reviewer severity
+              <select
+                value={choice.severity}
+                onChange={(e) => {
+                  if (e.target.value) update({ severity: e.target.value })
+                  else {
+                    const next = { ...choices }
+                    delete next[key]
+                    set(next)
+                  }
+                }}
+              >
+                <option value="">
+                  {c.analysis.conflict ? 'Choose severity' : 'Keep source assessment'}
+                </option>
+                {['Critical', 'High', 'Medium', 'Low', 'Informational'].map((l) => (
+                  <option key={l}>{l}</option>
+                ))}
+              </select>
+            </label>
+            {choice.severity && (
+              <>
+                {c.status === 'Confirmed' && (
+                  <label>
+                    Reviewer priority
+                    <select value={choice.priority} onChange={(e) => update({ priority: e.target.value })}>
+                      <option value="">Keep proposal</option>
+                      <option>High</option>
+                      <option>Normal</option>
+                      <option>Low</option>
+                    </select>
+                  </label>
+                )}
+                <label>
+                  Judgment reason
+                  <input
+                    maxLength={500}
+                    value={choice.reason}
+                    onChange={(e) => update({ reason: e.target.value })}
+                  />
+                </label>
+              </>
+            )}
+          </div>
+        )
+      })}
+      {error && <p role="alert">{error}</p>}
+      <button className="primary" disabled={busy} onClick={accept}>
+        Confirm acceptance
+      </button>
+    </Dialog>
+  )
+}
+
+export function Report({
+  draftId,
+  id,
+  snapshot,
+  refresh,
+}: {
+  id: string
+  draftId: string
+  snapshot: Snapshot
+  refresh: () => Promise<void>
+}) {
+  const path = 'engagements/' + id + '/report'
+  const [state, set] = useState<State>()
+  const [working, edit] = useState<Working>()
+  const [reason, explain] = useState('')
+  const [dialog, show] = useState(false)
+  const [busy, wait] = useState(false)
+  const [generating, generate] = useState(false)
+  const [error, fail] = useState('')
+  const [message, tell] = useState('')
+  const [suggestion, suggest] = useState('')
+  async function load() {
+    const result = await api<State>(path)
+    set(result)
+    edit(result.working)
+    suggest(result.suggestion || '')
+  }
+  useEffect(() => {
+    void load().catch((e) => fail(e.message))
+  }, [path])
+  if (!state || !working) return <p role="status">{error || 'Loading report…'}</p>
+  const { brand, approved, judgments } = state
+  const dirty = JSON.stringify(working) !== JSON.stringify(state.working)
+  const findings = Object.entries(snapshot.inventory.cases)
+  async function persist(approve: boolean) {
+    wait(true)
+    fail('')
+    tell('')
+    try {
+      if (approve) await api(path + '/approve', { version: state!.version, reason })
+      else await api(path + '/working-copy', { version: state!.version, working }, 'PUT')
+      show(false)
+      explain('')
+      await load()
+      void refresh()
+      tell(approve ? 'Word document approved.' : 'Working copy saved.')
+    } catch (e) {
+      show(false)
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  async function generateText() {
+    generate(true)
+    fail('')
+    try {
+      const result = await api<{ text: string }>(path + '/suggest', {}, 'POST', 50000)
+      suggest(result.text)
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      generate(false)
+    }
+  }
+  function recommendation(key: string, text: string) {
+    const next = { ...working!.recommendations }
+    if (text) next[key] = text
+    else delete next[key]
+    edit({ ...working!, recommendations: next })
+  }
+  return (
+    <section className="report ibox" id="editor">
+      <div className="bar">
+        <div>
+          <h2>Report editor</h2>
+          <small>
+            {snapshot.job.code} · Accepted v{state.number}
+          </small>
+          <p>{dirty ? 'Unsaved changes' : 'Saved · ' + new Date(state.saved).toLocaleString()}</p>
+        </div>
+        <div className="actions">
+          {approved && <a href={'/api/v1/' + path + '/document'}>Download approved Word</a>}
+          <button disabled={busy || !dirty} onClick={() => persist(false)}>
+            Save report
+          </button>
+          <button
+            className="primary"
+            disabled={busy || dirty || !working.summary.trim() || !!state.blocked.length}
+            onClick={() => show(true)}
+          >
+            {approved ? 'Correct report' : 'Approve report'}
+          </button>
+        </div>
+      </div>
+      {state.blocked.length > 0 && <p role="alert">Evidence unavailable · {state.blocked.join(', ')}</p>}
+      {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+      <div className="inventoryGrid">
+        <fieldset disabled={busy}>
+          <label>
+            Executive summary
+            <textarea
+              rows={5}
+              maxLength={4000}
+              placeholder="Write the report in English"
+              value={working.summary}
+              onChange={(e) => edit({ ...working, summary: e.target.value })}
+            />
+          </label>
+          {!!Object.keys(snapshot.inventory.assets).length && (
+            <label className="mapCheck">
+              <input
+                type="checkbox"
+                checked={working.map}
+                onChange={(e) => edit({ ...working, map: e.target.checked })}
+              />
+              Include relationship map
+            </label>
+          )}
+          {findings.map(([key, c]) => (
+            <div className="draftRow" key={key}>
+              <h3>{key}</h3>
+              <p>
+                {c.status} ·{' '}
+                {judgments[key]?.severity || c.severity || c.analysis.reference?.severity || 'Unrated'} ·{' '}
+                {judgments[key]?.reason}
+              </p>
+              {c.status === 'Confirmed' && c.definition === 'owner-missing' && (
+                <div className="advice">
+                  {suggestion ? (
+                    <>
+                      <strong>Local suggestion · Review before use</strong>
+                      <p>{suggestion}</p>
+                      <button
+                        disabled={!!working.recommendations[key]}
+                        onClick={() => recommendation(key, suggestion)}
+                      >
+                        Insert suggestion
+                      </button>
+                    </>
+                  ) : (
+                    <button disabled={generating} onClick={generateText}>
+                      {generating ? 'Generating…' : 'Request local suggestion'}
+                    </button>
+                  )}
+                </div>
+              )}
+              <label>
+                Recommendation for {key}
+                <textarea
+                  rows={3}
+                  maxLength={1600}
+                  value={working.recommendations[key] || ''}
+                  onChange={(e) => recommendation(key, e.target.value)}
+                />
+              </label>
+            </div>
+          ))}
+        </fieldset>
+        <div>
+          <h3>Content preview</h3>
+          <div className="paper">
+            {brand.logo && <img alt="Organization logo" src={'data:image/png;base64,' + brand.logo} />}
+            <small>
+              {brand.organization} · {brand.header}
+            </small>
+            <h2>Security assessment</h2>
+            <strong>
+              {snapshot.job.code} · {snapshot.job.organization}
+            </strong>
+            <p>{working.summary || 'Executive summary pending'}</p>
+            <h3>Scope and coverage</h3>
+            <p>{snapshot.job.scope}</p>
+            {snapshot.warnings.map((w) => (
+              <p key={w}>{w}</p>
+            ))}
+            {working.map && (
+              <>
+                <h3>Verified relationships</h3>
+                <img
+                  alt="Map for report"
+                  style={{ maxWidth: '100%', maxHeight: 'none' }}
+                  src={'/api/v1/engagements/' + id + '/drafts/' + draftId + '/map.png'}
+                />
+                {snapshot.inventory.links.map((l) => (
+                  <p key={l.ends.join()}>{l.ends.join(' ↔ ')}</p>
+                ))}
+                <p>{snapshot.inventory.unlinked.join(', ')}</p>
+              </>
+            )}
+            {findings.map(([key, c]) => (
+              <div key={key}>
+                <h3>{key}</h3>
+                <p>
+                  {c.status} · {judgments[key]?.severity || c.severity || 'Unrated'}{' '}
+                  {judgments[key]?.priority || c.analysis.priority}
+                </p>
+                <p>{working.recommendations[key]}</p>
+              </div>
+            ))}
+            <small>
+              {snapshot.receipts.length} evidence records · {brand.footer}
+            </small>
+          </div>
+        </div>
+      </div>
+      {approved && (
+        <details>
+          <summary>Approval and correction history</summary>
+          <p>
+            {approved} · SHA-256 {state.digest}
+          </p>
+          {state.corrections.map((c) => (
+            <p key={c.time}>
+              {c.time} · {c.actor} · {c.reason}
+              <br />
+              {c.old} → {c.new}
+            </p>
+          ))}
+        </details>
+      )}
+      {dialog && (
+        <Dialog
+          title={approved ? 'Replace approved file' : 'Approve Word document'}
+          close={() => {
+            if (!busy) show(false)
+          }}
+        >
+          <p>
+            Confirm the English text and the full accepted assessment. The manager will receive access to
+            this document.
+          </p>
+          {approved && (
+            <label>
+              Correction reason
+              <input value={reason} onChange={(e) => explain(e.target.value)} maxLength={500} />
+            </label>
+          )}
+          <button
+            className="primary"
+            disabled={busy || (!!approved && !reason.trim())}
+            onClick={() => persist(true)}
+          >
+            Confirm approval
+          </button>
+        </Dialog>
+      )}
+    </section>
+  )
+}
+
+export function Template() {
+  const [brand, set] = useState<Branding>()
+  const [message, tell] = useState('')
+  const [busy, wait] = useState(false)
+  useEffect(() => {
+    api<Branding>('report-template')
+      .then(set)
+      .catch((e) => tell(e.message))
+  }, [])
+  async function save() {
+    wait(true)
+    try {
+      set(await api<Branding>('report-template', brand))
+      tell('Template saved. Approved documents are unchanged.')
+    } catch (e) {
+      tell((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <div className="inventory report">
+      <div className="heading">
+        <h1>Report template</h1>
+      </div>
+      {message && <p role="status">{message}</p>}
+      {brand && (
+        <section className="ibox">
+          <h2>Word branding</h2>
+          <p>Use English text for the header and footer. Changes apply on approval.</p>
+          <fieldset disabled={busy}>
+            {(['organization', 'header', 'footer'] as const).map((key) => (
+              <label key={key}>
+                {key[0].toUpperCase() + key.slice(1)}
+                <input
+                  value={brand[key]}
+                  maxLength={100}
+                  onChange={(e) => set({ ...brand, [key]: e.target.value })}
+                />
+              </label>
+            ))}
+            <label>
+              Logo · PNG up to 250 KiB
+              <input
+                type="file"
+                accept="image/png"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (!file) return
+                  if (file.size > 256000) {
+                    tell('Logo exceeds 250 KiB')
+                    return
+                  }
+                  const reader = new FileReader()
+                  reader.onload = () =>
+                    set((current) => current && { ...current, logo: String(reader.result).split(',')[1] })
+                  reader.readAsDataURL(file)
+                }}
+              />
+            </label>
+            {brand.logo && (
+              <>
+                <img alt="Logo" src={'data:image/png;base64,' + brand.logo} />
+                <button onClick={() => set({ ...brand, logo: '' })}>Remove logo</button>
+              </>
+            )}
+            <button className="primary" disabled={!brand.organization.trim()} onClick={save}>
+              <Icon name="check" />
+              Save template
+            </button>
+          </fieldset>
+        </section>
+      )}
+    </div>
+  )
+}

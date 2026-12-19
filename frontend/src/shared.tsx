@@ -14,11 +14,11 @@ export function Icon({name}: {name:string}) {
 export function Logo(){
   return <b className="brand"><Icon name="shield-check"/>NetGuard <em>AI</em></b>
 }
-export async function api<T>(path:string, body?:unknown):Promise<T>{
+export async function api<T>(path:string, body?:unknown, method:'POST'|'PUT'='POST',timeout=10000):Promise<T>{
   const res=await fetch('/api/v1/'+path,{
-    method:body===undefined?'GET':'POST',
+    method:body===undefined?'GET':method,
     headers:body===undefined?{}:{'Content-Type':'application/json'},
-    body:JSON.stringify(body), cache:'no-store', signal:AbortSignal.timeout(10000)
+    body:JSON.stringify(body), cache:'no-store', signal:AbortSignal.timeout(timeout)
   })
   if(res.status===204) return undefined as T
   const value=await res.json().catch(()=>null)
