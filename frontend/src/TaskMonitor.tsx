@@ -8,6 +8,7 @@ type Props = {
   task: Queue['items'][number]
   code: string
   offline: boolean
+  suspended: boolean
   updated: string
   refresh: () => void
   revoke: () => void
@@ -17,7 +18,17 @@ type Props = {
 
 // A socket is an invalidation signal only. Render the ordered REST snapshot, never
 // append incoming events to stale state or replay a task on reconnect.
-export function TaskMonitor({ task, code, offline, updated, refresh, revoke, close, inspect }: Props) {
+export function TaskMonitor({
+  task,
+  code,
+  offline,
+  suspended,
+  updated,
+  refresh,
+  revoke,
+  close,
+  inspect,
+}: Props) {
   const [mini, collapse] = useState(false)
   const [connected, live] = useState(false)
   const [following, follow] = useState(true)
@@ -26,7 +37,7 @@ export function TaskMonitor({ task, code, offline, updated, refresh, revoke, clo
   latest.current = { refresh, revoke, version: task.version }
   const running = task.status === 'Running'
   useEffect(() => {
-    if (!running) return
+    if (!running || suspended) return
     let disposed = false
     let socket: WebSocket | undefined
     let timer = 0
@@ -58,7 +69,7 @@ export function TaskMonitor({ task, code, offline, updated, refresh, revoke, clo
       socket?.close()
       live(false)
     }
-  }, [task.id, running])
+  }, [task.id, running, suspended])
   useEffect(() => {
     if (log.current && following) log.current.scrollTop = log.current.scrollHeight
   }, [following, mini, task.version])

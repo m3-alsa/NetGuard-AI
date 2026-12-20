@@ -352,7 +352,7 @@ def description():
         "servers": [{"url": "/api/v1"}],
         "paths": paths,
         "x-events": {
-            "notifications/stream": "refresh → GET /notifications",
+            "notifications/stream": "refresh → GET /notifications, access → also revalidate assignments",
             "tasks/{tid}/stream": "Assigned analyst only · task revision → GET /tasks, revoked → clear assignment",
         },
     }

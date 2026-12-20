@@ -135,12 +135,14 @@ export function Acceptance({
 }
 
 export function Report({
+  offline,
   correctionPending,
   draftId,
   id,
   snapshot,
   refresh,
 }: {
+  offline: boolean
   correctionPending: boolean
   id: string
   draftId: string
@@ -191,6 +193,11 @@ export function Report({
   }, [path, needsRequest])
   const dirty = !!working && !!state && JSON.stringify(working) !== JSON.stringify(state.working)
   usePending(dirty || !!reason, 'Report working copy')
+  // Unmount top-layer dialogs while retaining the draft only in this assignment.
+  useEffect(() => {
+    if (offline) show(false)
+  }, [offline])
+  if (offline) return null
   if (!state || !working)
     return (
       <p role="status" id="editor">

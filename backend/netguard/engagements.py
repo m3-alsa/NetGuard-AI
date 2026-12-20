@@ -238,7 +238,15 @@ def assign(cur, eid, role, uid, reason):
     old = cur.fetchone()
     if (str(old[0]) if old else "") == uid:
         raise ValueError("Choose a different employee.")
+    # Revoke old editing versions in this transaction. The approved document,
+    # delivery edition, reviewer attribution and saved text remain unchanged.
+    if old and role == "reviewer":
+        cur.execute("UPDATE report SET version=version+1 WHERE engagement_id=%s", (eid,))
+    affected = g.setdefault("assignment_changes", set())
+    if old:
+        affected.add(str(old[0]))
     if uid:
+        affected.add(uid)
         cur.execute(
             "INSERT INTO assignment(id,engagement_id,user_id,role) VALUES(%s,%s,%s,%s)",
             (uuid4(), eid, uid, role),
@@ -326,12 +334,13 @@ def listing(eid=None):
         (SELECT jsonb_build_object('number',d.number,'accepted',p.accepted IS NOT NULL,'approved',p.approved IS NOT NULL,'returned',r.draft_id IS NOT NULL,
             'notes',coalesce(jsonb_array_length(r.notes),0))
          FROM draft_version d LEFT JOIN draft_return r ON r.draft_id=d.id LEFT JOIN report p ON p.draft_id=d.id
-         WHERE d.engagement_id=e.id ORDER BY d.number DESC LIMIT 1)
+         WHERE d.engagement_id=e.id ORDER BY d.number DESC LIMIT 1), mine.id
         FROM engagement e JOIN client c ON c.id=e.client_id
-        WHERE (%s OR e.id=%s) AND (%s OR EXISTS(
-          SELECT 1 FROM assignment WHERE engagement_id=e.id AND user_id=%s AND role=%s AND (end_at IS NULL OR final_name IS NOT NULL)))
+        LEFT JOIN assignment mine ON mine.engagement_id=e.id AND mine.user_id=%s AND mine.role=%s
+          AND (mine.end_at IS NULL OR mine.final_name IS NOT NULL)
+        WHERE (%s OR e.id=%s) AND (%s OR mine.id IS NOT NULL)
         ORDER BY e.number DESC""",
-            (manager, eid is None, eid, manager, g.user["id"], g.user["role"]),
+            (manager, g.user["id"], g.user["role"], eid is None, eid, manager),
         )
         items = []
         for (
@@ -351,10 +360,12 @@ def listing(eid=None):
             people,
             events,
             draft,
+            period_id,
         ) in cur.fetchall():
             if not manager:
                 d = {k: d[k] for k in ("name", "start", "end", "scope", "exclusions")}
                 d["draft"] = draft
+                d["assignmentId"] = str(period_id)
             elif approved:
                 d.update(analyst="", reviewer="")
                 d.update(people or {})

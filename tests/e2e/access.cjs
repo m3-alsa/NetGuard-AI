@@ -159,11 +159,27 @@ async function test() {
     const fixture='cveID,vendorProject,product,vulnerabilityName,dateAdded,shortDescription,requiredAction,dueDate,knownRansomwareCampaignUse,forensicTriage,notes,cwes\nCVE-2099-1234,Example,Sample,Fixture,2099-01-01,Test,Review,2099-02-01,Unknown,No,,'
     await p.locator('input[type=file]').setInputFiles({name:'sample.csv',mimeType:'text/csv',buffer:Buffer.from(fixture)})
     await button('Preview CSV').click()
+    // Hold the post-import refresh. Opening the old profile here used to lose the first edit.
+    let releaseRefresh
+    const held = new Promise(resolve => { releaseRefresh = resolve })
+    const refreshing = p.waitForRequest('**/api/v1/catalog/readers')
+    await p.route('**/api/v1/catalog/readers', async route => {
+      await held
+      await route.continue()
+    }, { times: 1 })
     await button('Confirm import').click()
+    try {
+      await refreshing
+      assert(await button('Nmap reports').isDisabled())
+    } finally {
+      releaseRefresh()
+    }
     await p.getByText('CVE-2099-1234',{exact:true}).waitFor()
     await screen('catalog')
     await button('Nmap reports').click()
-    await p.getByRole('button',{name:/^Inventory/}).click()
+    const inventoryLayout=p.getByRole('button',{name:/^Inventory/})
+    await inventoryLayout.click()
+    assert.equal(await inventoryLayout.getAttribute('aria-pressed'),'true')
     await button('Save report settings').click()
     await p.getByText(/Report settings saved/).waitFor()
     await button('Databases').click()
@@ -739,6 +755,8 @@ async function test() {
     await p.getByText('Word document approved.').waitFor()
     await navigate('Sign out')
     await signIn('manager',managerPassword)
+    await heading('Operations overview')
+    await require('./reviewer-access.cjs')(browser,p,credentials.reviewer)
     await navigate('Engagements')
     await project.click()
     const [download]=await Promise.all([p.waitForEvent('download'),p.getByText('Download approved Word').click()])
@@ -833,8 +851,8 @@ async function test() {
     assert.deepEqual(errors,[])
     console.log('PASS login, employee creation, password rotation, three roles, denial, logout, mobile and health')
   } catch(e) {
-    if(await p.getByRole('heading',{name:/Backup & recovery|Dictionary/}).count())await p.screenshot({path:'test-results/manager-error.png'})
-    console.error('QA failure:',e.name, e.message.split('\n')[0],e.stack?.split('\n').find(s=>s.includes('access.cjs:')),errors,
+    if(await p.getByRole('heading',{name:/Backup & recovery|Dictionary|Data center/}).count())await p.screenshot({path:'test-results/manager-error.png'})
+    console.error('QA failure:',e.name, e.message.split('\n')[0],e.stack?.split('\n').find(s=>/e2e.*cjs:/.test(s)),errors,
       await p.locator('h1,[role=alert]').allTextContents())
     process.exitCode=1
   } finally { await browser.close() }

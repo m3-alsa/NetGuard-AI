@@ -22,6 +22,7 @@ class Inbox:
     def __init__(self):
         self.changed = Condition()
         self.version = 0
+        self.access_version = {}
         self.items = {}
         self.ack = set()
 
@@ -30,6 +31,9 @@ class Inbox:
             for uid, item in g.get("outbox", []):
                 self.items.setdefault(uid, []).append(item)
             self.version += 1
+            # Coalesce rapid handoffs without sending identities or report data.
+            for uid in g.get("assignment_changes", ()):
+                self.access_version[uid] = self.version
             self.changed.notify_all()
 
 
@@ -244,6 +248,9 @@ def stream():
                 box.changed.wait_for(
                     lambda last=version: last != box.version, timeout=10
                 )
+                changed = (
+                    version >= 0 and box.access_version.get(g.user["id"], 0) > version
+                )
                 version = box.version
             with storage.transaction() as cur:
                 cur.execute(
@@ -252,7 +259,7 @@ def stream():
                 )
                 if not cur.fetchone():
                     break
-            ws.send("refresh")
+            ws.send("access" if changed else "refresh")
             if ws.receive(timeout=0) is not None:
                 break
     except (ConnectionClosed, OSError, storage.dbapi.Error):

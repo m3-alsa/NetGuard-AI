@@ -5,28 +5,7 @@ const { randomUUID } = require('node:crypto')
 module.exports = async function transfer(browser, manager, password, temporary) {
   const original = await browser.newPage()
   const replacement = await browser.newPage()
-  const base = 'http://127.0.0.1:5183/'
-  async function call(page, path, data, expected) {
-    const result = await page.evaluate(
-      async ({ path, data }) => {
-        const response = await fetch(
-          '/api/v1/' + path,
-          data
-            ? {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(data),
-              }
-            : {},
-        )
-        return { status: response.status, body: await response.json().catch(() => null) }
-      },
-      { path, data },
-    )
-    assert.equal(result.status, expected || 200, path + ' returned ' + result.status)
-    return result.body
-  }
-  const button = (scope, name) => scope.getByRole('button', { name, exact: true })
+  const { base, call, button } = require('./assignment-helpers.cjs')
   async function operations(page) {
     await page.reload({ waitUntil: 'domcontentloaded' })
     const nav = page.locator('aside')
@@ -106,6 +85,42 @@ module.exports = async function transfer(browser, manager, password, temporary) 
     await button(row, 'Live monitor').click()
     await live(replacement).waitFor()
     await replacement.screenshot({ path: 'test-results/transfer.png' })
+    // Now lose both channels, transfer back, then verify the old page cannot
+    // replay a decision or reconnect to the withdrawn task stream.
+    const actions = []
+    let reopened = 0
+    replacement.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/tasks/' + tid)) actions.push(r.method())
+    })
+    replacement.on('websocket', (ws) => {
+      if (ws.url().endsWith('/tasks/' + tid + '/stream')) reopened++
+    })
+    await replacement.context().setOffline(true)
+    await replacement.getByText('Offline · Last known state').waitFor()
+    assert(await button(row, 'Pause').isDisabled())
+    assert(await button(replacement, 'View task').isDisabled())
+    await replacement.screenshot({ path: 'test-results/transfer-offline.png' })
+    const authorized = await call(manager, job)
+    await call(manager, job + '/assign', {
+      version: authorized.version,
+      user: uid('analyst'),
+      role: 'analyst',
+      reason: 'Return shift',
+    })
+    await replacement.context().setOffline(false)
+    await replacement.locator('.monitorSignal').waitFor({ state: 'detached' })
+    await row.waitFor({ state: 'detached' })
+    assert.equal(await find(replacement), undefined)
+    const resumed = await find(original)
+    assert.equal(resumed.status, 'Running')
+    assert.deepEqual(resumed.events.slice(0, after.events.length), after.events)
+    assert.deepEqual(actions, [])
+    assert.equal(reopened, 0)
+    await operations(original)
+    await require('./repeat.cjs')(original, id)
+    console.log(
+      'PASS both channels offline, disabled controls, return transfer without replay or stale subscription',
+    )
     console.log(
       'PASS live reassignment, revoked socket with REST offline, old actions denied and history retained',
     )

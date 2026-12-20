@@ -3,6 +3,7 @@
 import os
 import secrets
 import subprocess
+import time
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -86,6 +87,25 @@ def verify_recovery():
         if result.splitlines()[-2:] != [b"t", b"t"]:
             raise RuntimeError("Missing or invalid evidence or linked reports")
         return result
+
+    # The handoff scenario leaves a running task. A restart can legitimately
+    # create more receipts until the worker has finished the sample sequence.
+    idle = """
+        SELECT NOT EXISTS (
+            SELECT 1 FROM analyst_task t JOIN engagement e ON e.id=t.engagement_id
+            WHERE e.closed_at IS NULL AND t.state->>'status'='Running'
+        ) AND NOT EXISTS (
+            SELECT 1 FROM evidence v JOIN engagement e ON e.id=v.engagement_id
+            WHERE e.closed_at IS NULL AND v.state->>'reading'='Reading'
+        )
+    """
+    deadline = time.monotonic() + 90
+    while (
+        db("psql", "-XAt", "-U", "ng_test", "-d", "ng_test", "-c", idle).strip() != b"t"
+    ):
+        if time.monotonic() >= deadline:
+            raise RuntimeError("QA tasks or readings still active before S7 backup")
+        time.sleep(1)
 
     compose("stop", "worker", "api")
     original = manifest("ng_test")

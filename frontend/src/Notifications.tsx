@@ -15,7 +15,9 @@ type Feed = { items: Notice[]; pending: number; unread: number }
 type Go = (page: string, id?: string) => void
 const empty: Feed = { items: [], pending: 0, unread: 0 }
 
-export function useInbox(go: Go) {
+export function useInbox(go: Go, revalidate: () => void) {
+  const check = useRef(revalidate)
+  check.current = revalidate
   const [feed, setFeed] = useState<Feed>(empty)
   const [live, connect] = useState(false)
   const [error, fail] = useState('')
@@ -41,12 +43,15 @@ export function useInbox(go: Go) {
     let closed = false
     let socket: WebSocket | undefined
     let retry = 0
+    let reconnect = false
     function start() {
-      if (closed || !navigator.onLine) return
+      if (closed) return
       const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
       socket = new WebSocket(scheme + '://' + location.host + '/api/v1/notifications/stream')
-      socket.onmessage = () => {
+      socket.onmessage = (event) => {
         if (!closed) {
+          if (event.data === 'access' || reconnect) check.current()
+          reconnect = false
           connect(true)
           void update()
         }
@@ -54,6 +59,7 @@ export function useInbox(go: Go) {
       socket.onclose = () => {
         if (!closed) {
           connect(false)
+          reconnect = true
           retry = window.setTimeout(start, 4000)
         }
       }
@@ -72,7 +78,7 @@ export function useInbox(go: Go) {
     }
     online()
     const backup = window.setInterval(() => {
-      if (socket?.readyState !== WebSocket.OPEN && navigator.onLine) void update()
+      if (socket?.readyState !== WebSocket.OPEN) void update()
     }, 10000)
     window.addEventListener('online', online)
     window.addEventListener('offline', offline)

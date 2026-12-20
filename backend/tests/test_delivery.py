@@ -238,3 +238,54 @@ def test_closure_rolls_back_if_history_unavailable(team, prepared, monkeypatch):
     result = manager.get(report + "/preview").json
     assert result["report"]["status"] == "Delivered"
     assert [e["kind"] for e in result["events"]] == ["Delivered"]
+
+
+def test_report_editor_cannot_survive_a_gap_in_the_reviewers_assignment(team, prepared):
+    """A transfer back is a new editing period, even if no one edited the text."""
+    manager, _, analyst, _, _, reviewer_id, reviewer = team
+    url, report, _ = approved(team, prepared)
+    old = reviewer.get(report).json
+    document = reviewer.get(report + "/document").data
+    original = reviewer.get(url).json
+    assert original["assignmentId"] != analyst.get(url).json["assignmentId"]
+    assert "assignmentId" not in manager.get(url).json
+    delayed = {
+        "version": old["version"],
+        "working": {**old["working"], "summary": "Old tab"},
+    }
+
+    def handoff(version, uid):
+        return manager.post(
+            url + "/assign",
+            json={
+                "version": version,
+                "role": "reviewer",
+                "user": uid,
+                "reason": "QA shift",
+            },
+        ).status_code
+
+    assert handoff(2, "") == 200
+    for path in (url, url + "/drafts", report, report + "/document"):
+        assert reviewer.get(path).status_code == 404
+    assert reviewer.put(report + "/working-copy", json=delayed).status_code == 404
+    assert handoff(3, reviewer_id) == 200
+    assert reviewer.get(url).json["assignmentId"] != original["assignmentId"]
+    assert reviewer.put(report + "/working-copy", json=delayed).status_code == 409
+    assert (
+        reviewer.post(
+            report + "/approve", json={"version": old["version"], "reason": "Late"}
+        ).status_code
+        == 409
+    )
+    new = reviewer.get(report).json
+    assert new["version"] > old["version"]
+    assert new["working"] == old["working"] and new["saved"] == old["saved"]
+    assert reviewer.get(report + "/document").data == document
+    assert manager.get("/api/v1/reports").json["items"][0]["edition"] == 1
+    assert (
+        reviewer.put(
+            report + "/working-copy", json={**delayed, "version": new["version"]}
+        ).status_code
+        == 200
+    )

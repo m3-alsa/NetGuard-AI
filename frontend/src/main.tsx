@@ -104,8 +104,19 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
     selectTask(watched.id)
     focusTask(v=>v+1)
   }
-  const inbox=useInbox(go)
+  const inbox=useInbox(go,()=>{if(!manager)void refresh()})
+  // Keep the last task state visible while offline. Resume a socket only
+  // after the server has confirmed the assignment on reconnection.
+  const [suspended,suspend]=useState(!navigator.onLine)
+  function disconnect(){
+    current.current++
+    pending.current=false
+    suspend(true)
+    setOffline(true)
+    fail(analyst?'Offline. Decisions are disabled until reconnection.':'Offline. Editing is paused until access is verified.')
+  }
   async function refresh(){
+    // An air-gapped workstation may still reach the local API.
     pending.current=true
     const seq=++current.current
     const assignments=api<{items:Engagement[]}>('engagements')
@@ -120,6 +131,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
       ])
       if(seq!==current.current)return
       setReceipts((ev?.items||[]).filter(row=>j.items.some(job=>job.id===row.engagement)))
+      suspend(false)
       setOffline(false)
       if(q&&monitor&&!q.items.some(t=>t.id===monitor&&j.items.some(x=>x.id===t.engagement)))watch('')
       if(q)setQueue({...q,items:q.items.filter(t=>j.items.some(x=>x.id===t.engagement))})
@@ -145,8 +157,15 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   }
   useEffect(()=>{
     void refresh()
+    const online=()=>void refresh()
+    window.addEventListener('offline',disconnect)
+    window.addEventListener('online',online)
     const interval=setInterval(()=>{if(!pending.current)void refresh()},page==='My operations'||page==='Evidence'||monitor?3000:10000)
-    return ()=>clearInterval(interval)
+    return ()=>{
+      window.removeEventListener('offline',disconnect)
+      window.removeEventListener('online',online)
+      clearInterval(interval)
+    }
   },[page,monitor])
   async function update(patch:Partial<Prefs>){
     if(saving.current)return
@@ -234,7 +253,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
       </main>}
     </div>
     {watched&&<TaskMonitor key={watched.id+monitorKey} task={watched} code={jobs.find(j=>j.id===watched.engagement)?.code||''}
-      updated={updated} offline={offline} refresh={()=>{if(!pending.current)void refresh()}} close={()=>watch('')}
+      updated={updated} offline={offline} suspended={suspended} refresh={()=>{if(!pending.current)void refresh()}} close={()=>watch('')}
       revoke={()=>revoke(watched.engagement)} inspect={inspectMonitor}/>}
     {personal&&<Dialog title="Personal preferences" close={()=>accountMenu(false)}>
       <p>{user.name} · {user.role}</p>

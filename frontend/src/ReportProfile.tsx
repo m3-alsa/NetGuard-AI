@@ -1,5 +1,5 @@
 import { useLeave, usePending } from './Unsaved'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useLayoutEffect } from 'react'
 import { api, Icon } from './shared'
 
 export type Profile = { revision: number; limit: number; layout: string; grouping: string }
@@ -96,7 +96,9 @@ export function ReportProfile({
       wait(false)
     }
   }
-  useEffect(() => change(profile), [profile])
+  // Apply confirmed defaults before the controls can receive input. A passive
+  // effect here could overwrite the first click after opening this tab.
+  useLayoutEffect(() => change(profile), [profile])
   const [records, set] = useState<Observation[]>([])
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)

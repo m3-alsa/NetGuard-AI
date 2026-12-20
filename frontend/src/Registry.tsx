@@ -5,6 +5,7 @@ import {ScopeReview} from './ScopeReview'
 
 export type Client = Record<string, string>
 export type Engagement = {
+  assignmentId?: string
   dictionary?:string|null
   closedAt?:string|null
   finalNames?:Record<string,string>

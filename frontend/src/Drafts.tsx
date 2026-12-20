@@ -208,10 +208,14 @@ export function Drafts(props: Props) {
       )}
       {job && (!props.offline || !props.analyst) ? (
         <div hidden={props.offline} inert={props.offline}>
-          <Workspace key={job.id + job.status} {...props} initial={job.id} />
+          <Workspace key={job.id + job.status + job.assignmentId} {...props} initial={job.id} />
         </div>
       ) : (
-        <p>No available engagement.</p>
+        <p role="status">
+          {selected && !props.offline
+            ? 'This assignment is no longer available. Select another engagement.'
+            : 'No available engagement.'}
+        </p>
       )}
     </div>
   )
@@ -440,6 +444,7 @@ function Workspace(props: Props) {
       )}
       {!analyst && version?.accepted && (
         <Report
+          offline={props.offline}
           key={edition}
           id={initial}
           draftId={version.id}

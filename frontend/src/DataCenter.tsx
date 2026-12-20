@@ -542,6 +542,7 @@ export function DataCenter({ go }: { go: (page: string) => void }) {
         {tabs.map((t) => (
           <button
             key={t}
+            disabled={busy}
             aria-pressed={tab === t}
             onClick={() => {
               if (t !== tab)
@@ -561,7 +562,8 @@ export function DataCenter({ go }: { go: (page: string) => void }) {
         <>
           {tab === tabs[0] && <Records data={data} upload={() => show(true)} />}
           {tab === tabs[1] && <Databases db={data.database} go={go} />}
-          {tab === tabs[2] &&
+          {/* Enter the editor only with refreshed defaults. Explicit refresh already guards dirty edits. */}
+          {tab === tabs[2] && !busy &&
             (!data.readers.nmap ? (
               <button onClick={() => go('Tool integrations')}>
                 Nmap reader disabled · Manage integrations
