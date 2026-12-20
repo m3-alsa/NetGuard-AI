@@ -2,6 +2,8 @@
 
 [حالة المشروع](docs/development/PROGRESS.md) · [تعليمات Codex](AGENTS.md) · [المواصفات](docs/index.md) · [التتبع](docs/traceability.md) · [العينة](tests/fixtures/demo.json)
 
+[نسخ البيانات واستعادتها وإدارة القاموس](docs/development/TASK-011.md#النسخ-والاستعادة)
+
 ## تشغيل بيئة التطوير
 
 استخدم Docker بمحرك Linux وCompose من جذر المستودع. عند غياب .env فقط انسخ .env.example إليه واضبط POSTGRES_PASSWORD بقيمة محلية فريدة قبل أول تشغيل. لا ترفع .env إلى Git. تجنب تغيير بيانات الدخول لوحدة تخزين مهيأة. يتطلب البناء الأول اتصالاً لتنزيل الصور والتبعيات.
@@ -70,3 +72,14 @@ python scripts/check_browser.py
 يشغّل check_browser بيئة Docker مؤقتة بقاعدة مستقلة على ذاكرة مؤقتة وواجهة على 127.0.0.1:5183 ثم يوقفها. تُحفظ لقطات الاختبار في test-results خارج Git.
 
 [اختبار الأساس](docs/development/TASK-001.md) · [اختبار الحسابات](docs/development/TASK-002.md) · [مراجعة التكليفات](docs/development/TASK-003.md) · [تجربة مهام المحلل](docs/development/TASK-004.md) · [مراجعة الأدلة](docs/development/TASK-005.md) · [مراجعة الأصول](docs/development/TASK-006.md) · [مراجعة المعرفة والتحليل](docs/development/TASK-007.md) · [مراجعة المسودات والإرجاع](docs/development/TASK-008.md) · [المراجعة وتقرير Word](docs/development/TASK-009.md) · [التسليم والإغلاق والأرشيف](docs/development/TASK-010.md) · [التكامل النهائي](docs/development/TASK-011.md) · [المكونات المحلية وتراخيصها](docs/third-party.md)
+
+
+## وجهة أرشيف خارجية اختيارية
+
+يعمل Local افتراضيًا داخل وحدة Docker مستقلة. لتفعيل External جهّز مجلدًا خاصًا موجودًا ومتاحًا للكتابة للمستخدم 10001 على وجهة التخزين المطلوبة. اضبط NG_ARCHIVE_DIR في بيئة الجهاز إلى مساره المطلق خارج المستودع، ثم أضف ملف الربط الاختياري عند تشغيل الخدمات. لا يُنشأ مسار مفقود تلقائيًا. تحقّق من ظهور الوجهة في Backups قبل اختيارها.
+
+~~~sh
+docker compose -f compose.yaml -f compose.dev.yaml -f compose.archive.yaml up --build --wait -d --no-deps api worker
+~~~
+
+النسخ غير مشفرة بحد ذاتها. تجنب المشاركة العامة ومزامنة الأرشيفات إلى خارج الجهاز. لا تستخدم إزالة وحدات التخزين في بيئة التطوير. تغيير وجهة الأرشيف لا ينقل النسخ السابقة.
