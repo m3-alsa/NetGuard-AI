@@ -110,6 +110,8 @@ def task_stream(tid):
             with storage.transaction() as cur:
                 row = stream_revision(cur, tid, g.key)
             if not row or row[1] != initial[1]:
+                # Invalidate visible data even if REST synchronization is delayed.
+                ws.send("revoked")
                 break
             if row[0] != last:
                 last = row[0]

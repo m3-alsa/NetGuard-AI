@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import os
+from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as package_version
 
 import psutil
@@ -140,7 +141,9 @@ def history(cur):
             "category": category,
             "detail": detail,
             "sensitive": sensitive,
-            "status": "Failed" if category == "Errors" else "Recorded",
+            "status": "Failed"
+            if category == "Errors" or event == "Backup Failed"
+            else "Recorded",
         }
         for k, t, actor, job, number, event, category, detail, sensitive in cur.fetchall()
     ]
@@ -194,6 +197,37 @@ def export():
     )
 
 
+def recent_health(cur):
+    """Read a bounded, redacted projection of the same sources used by Activity log."""
+    cur.execute("""WITH recent AS (
+        SELECT 'p'||id AS id,occurred,event,category FROM activity_log
+        WHERE occurred>=now()-interval '24 hours'
+        UNION ALL SELECT 'a'||id,occurred,event,
+          CASE WHEN event IN ('denied','login_failed') THEN 'Errors' ELSE 'Audit' END
+          FROM account_event WHERE occurred>=now()-interval '24 hours'
+        UNION ALL SELECT 'e'||id,occurred,'Engagement','Audit' FROM engagement_event
+          WHERE occurred>=now()-interval '24 hours')
+      SELECT count(*),count(*) FILTER(WHERE category='Errors' OR event='Backup Failed'),
+      count(*) FILTER(WHERE event='Task Needs decision') FROM recent""")
+    total, errors, decisions = cur.fetchone()
+    cur.execute("""WITH issues AS (
+        SELECT 'p'||id AS id,occurred,event,CASE
+          WHEN event IN ('Backup Failed','Retention deferred','Recovery verification failed') THEN 'Backups'
+          WHEN event='Task Needs decision' THEN 'Worker'
+          WHEN event='Local suggestion unavailable' THEN 'Local model'
+          ELSE 'API' END AS component
+        FROM activity_log WHERE category='Errors' OR event IN ('Backup Failed','Task Needs decision')
+        UNION ALL SELECT 'a'||id,occurred,event,'API' FROM account_event
+          WHERE event IN ('denied','login_failed'))
+        SELECT DISTINCT ON (component) component,id,occurred,event
+        FROM issues ORDER BY component,occurred DESC,id DESC""")
+    latest = {
+        label: {"id": key, "time": when.isoformat(), "event": event, "component": label}
+        for label, key, when, event in cur.fetchall()
+    }
+    return {"events": total, "errors": errors, "decisions": decisions}, latest
+
+
 def health():
     """Report measurements for the API environment and its mounted filesystem."""
     snapshot = storage.snapshot()
@@ -203,17 +237,103 @@ def health():
         )
         version, stamp, size = cur.fetchone()
         warning = settings(cur)["storage"]["value"]
+        day, issues = recent_health(cur)
+        cur.execute("SELECT nmap,nuclei,file_mib FROM reader_settings WHERE singleton")
+        nmap, nuclei, limit = cur.fetchone()
+        cur.execute(
+            "SELECT settings->>'destination',settings->>'frequency' FROM backup_policy"
+        )
+        destination, frequency = cur.fetchone()
+        cur.execute(
+            "SELECT status FROM backup_run WHERE destination=%s ORDER BY created DESC LIMIT 1",
+            (destination,),
+        )
+        last = cur.fetchone()
 
     def measure(read):
         try:
             return read()
-        except (OSError, NotImplementedError):
+        except (OSError, NotImplementedError, psutil.Error, PackageNotFoundError):
             return None
 
     disk = measure(lambda: psutil.disk_usage("/"))
     cpu = measure(lambda: psutil.cpu_percent(interval=0.1))
     memory = measure(lambda: psutil.virtual_memory().percent)
-    configured = bool(os.getenv("LM_API_TOKEN") and os.getenv("NG_LM_MODEL"))
+    from . import backups
+
+    configured = model_configured()
+    writable = backups.capacity(destination) is not None
+    archive_state = (
+        "Unavailable"
+        if not writable
+        else "Degraded"
+        if last and last[0] == "Failed"
+        else "Available"
+    )
+    components = []
+
+    def component(name, status, reason, version=None, optional=False):
+        components.append(
+            {
+                "name": name,
+                "version": version or "Unknown",
+                "optional": optional,
+                "status": status,
+                "reason": reason,
+                "lastIssue": issues.get(name),
+            }
+        )
+
+    component(
+        "API",
+        "Available",
+        "Flask responded to this request.",
+        measure(lambda: package_version("flask")),
+    )
+    component("PostgreSQL", "Available", "Database query succeeded.", version)
+    worker = snapshot["worker"]
+    component(
+        "Worker",
+        {"online": "Available", "waiting": "Unavailable", "offline": "Degraded"}[
+            worker
+        ],
+        {
+            "online": "Heartbeat received within 10 seconds.",
+            "waiting": "No heartbeat recorded.",
+            "offline": "Heartbeat overdue. Process state is unknown.",
+        }[worker],
+    )
+    component(
+        "Backups",
+        archive_state,
+        f"{destination} archive volume · {frequency}. "
+        + (
+            "Destination unavailable."
+            if not writable
+            else "Last backup failed."
+            if archive_state == "Degraded"
+            else "Writable. Recovery requires verification."
+        ),
+    )
+    for name, enabled, kind in (
+        ("Nmap reader", nmap, "XML"),
+        ("Nuclei reader", nuclei, "JSONL"),
+    ):
+        component(
+            name,
+            "Available" if enabled else "Stopped",
+            f"Browser-only {kind} preview · {limit} MiB. "
+            + ("Enabled." if enabled else "Disabled by a manager."),
+            optional=True,
+        )
+    component(
+        "Local model",
+        "Degraded" if configured else "Unavailable",
+        "Configured. Availability is checked on request."
+        if configured
+        else "Local model not configured. Manual editing is available.",
+        optional=True,
+    )
     return {
         **snapshot,
         "checked": stamp.isoformat(),
@@ -223,40 +343,11 @@ def health():
         "disk": {"free": disk.free, "total": disk.total, "warning": warning}
         if disk
         else None,
-        "components": [
-            {
-                "name": "API",
-                "version": package_version("flask"),
-                "status": "Available",
-                "optional": False,
-                "reason": "Flask",
-            },
-            {
-                "name": "PostgreSQL",
-                "version": version,
-                "status": "Available",
-                "optional": False,
-                "reason": "Database query succeeded",
-            },
-            {
-                "name": "Worker",
-                "version": "Unknown",
-                "status": {
-                    "online": "Available",
-                    "waiting": "Unavailable",
-                    "offline": "Degraded",
-                }[snapshot["worker"]],
-                "optional": False,
-                "reason": snapshot["seen"] or "No heartbeat",
-            },
-            {
-                "name": "Local model",
-                "version": "Unknown",
-                "status": "Degraded" if configured else "Unavailable",
-                "optional": True,
-                "reason": "Configured · availability checked on request"
-                if configured
-                else "Local model not configured",
-            },
-        ],
+        "components": components,
+        "day": day,
     }
+
+
+def model_configured():
+    """Expose only readiness of the configuration, never a token or endpoint."""
+    return bool(os.getenv("LM_API_TOKEN") and os.getenv("NG_LM_MODEL"))

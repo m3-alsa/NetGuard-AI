@@ -10,22 +10,23 @@ type Props = {
   offline: boolean
   updated: string
   refresh: () => void
+  revoke: () => void
   close: () => void
   inspect: () => void
 }
 
 // A socket is an invalidation signal only. Render the ordered REST snapshot, never
 // append incoming events to stale state or replay a task on reconnect.
-export function TaskMonitor({ task, code, offline, updated, refresh, close, inspect }: Props) {
+export function TaskMonitor({ task, code, offline, updated, refresh, revoke, close, inspect }: Props) {
   const [mini, collapse] = useState(false)
   const [connected, live] = useState(false)
   const [following, follow] = useState(true)
   const log = useRef<HTMLDivElement>(null)
-  const latest = useRef({ refresh, version: task.version })
-  latest.current = { refresh, version: task.version }
+  const latest = useRef({ refresh, revoke, version: task.version })
+  latest.current = { refresh, revoke, version: task.version }
   const running = task.status === 'Running'
   useEffect(() => {
-    if (!running || offline) return
+    if (!running) return
     let disposed = false
     let socket: WebSocket | undefined
     let timer = 0
@@ -34,6 +35,11 @@ export function TaskMonitor({ task, code, offline, updated, refresh, close, insp
       const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
       socket = new WebSocket(scheme + '://' + location.host + '/api/v1/tasks/' + task.id + '/stream')
       socket.onmessage = (event) => {
+        if (!disposed && event.data === 'revoked') {
+          disposed = true
+          latest.current.revoke()
+          return
+        }
         if (disposed || !/^\d+$/.test(event.data)) return
         live(true)
         if (Number(event.data) > latest.current.version) latest.current.refresh()
@@ -52,7 +58,7 @@ export function TaskMonitor({ task, code, offline, updated, refresh, close, insp
       socket?.close()
       live(false)
     }
-  }, [task.id, running, offline])
+  }, [task.id, running])
   useEffect(() => {
     if (log.current && following) log.current.scrollTop = log.current.scrollHeight
   }, [following, mini, task.version])

@@ -1,3 +1,4 @@
+import { useLeave, usePending } from './Unsaved'
 import { useEffect, useState } from 'react'
 import { api, Icon } from './shared'
 import { Heartbeat, useHealth } from './Overview'
@@ -73,6 +74,13 @@ export function Integrations() {
   const [busy, wait] = useState(false)
   const [message, tell] = useState('')
   const [error, fail] = useState('')
+  const leave = useLeave()
+  usePending(
+    !!draft &&
+      !!settings &&
+      (tools.some((k) => draft[k] !== settings[k]) || draft.limit !== settings.limit),
+    'Reader settings',
+  )
   async function sync(next?: Readers) {
     wait(true)
     fail('')
@@ -96,7 +104,7 @@ export function Integrations() {
     <div className="dc integrations">
       <div className="dcTop">
         <h1>Tool integrations</h1>
-        <button disabled={busy} onClick={() => sync()}>
+        <button disabled={busy} onClick={() => leave(() => void sync())}>
           <Icon name="refresh-cw" />
           Reload
         </button>
@@ -167,7 +175,11 @@ export function Integrations() {
                 disabled={
                   busy || (tools.every((k) => settings[k] === draft[k]) && settings.limit === draft.limit)
                 }
-                onClick={() => sync(draft)}
+                onClick={() =>
+                  draft.limit !== settings.limit || !draft.nmap
+                    ? leave(() => void sync(draft), 'Report profile')
+                    : void sync(draft)
+                }
               >
                 Save reader settings
               </button>
@@ -180,8 +192,11 @@ export function Integrations() {
                 key={key}
                 aria-pressed={tool === key}
                 onClick={() => {
-                  choose(key)
-                  tell('')
+                  if (tool !== key)
+                    leave(() => {
+                      choose(key)
+                      tell('')
+                    }, 'Report profile')
                 }}
               >
                 {key === 'nmap' ? 'Nmap profiles' : 'Nuclei preview'}

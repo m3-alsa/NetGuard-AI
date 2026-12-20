@@ -1,3 +1,4 @@
+import {useLeave,usePending} from './Unsaved'
 import { useEffect, useRef, useState } from 'react'
 import { api, Icon } from './shared'
 import './console.css'
@@ -41,6 +42,8 @@ export function SettingsPanel({ go,initial }: { go: Go; initial?:string }) {
   const [status, tell] = useState('')
   const [busy, wait] = useState(false)
   const group = groups[key]
+  const leave=useLeave()
+  usePending(!!group&&value!==String(group.value),'System settings')
   function choose(k: string, all = groups) {
     select(k)
     edit(String(all[k].value))
@@ -98,7 +101,7 @@ export function SettingsPanel({ go,initial }: { go: Go; initial?:string }) {
               key={k}
               disabled={busy}
               className={key === k ? 'selected' : ''}
-              onClick={() => choose(k)}
+              onClick={() => k!==key&&leave(()=>choose(k))}
             >
               {k === 'sessions' ? 'Sessions' : 'Storage'}
             </button>
@@ -106,7 +109,7 @@ export function SettingsPanel({ go,initial }: { go: Go; initial?:string }) {
       </div>
       {error && (
         <p role="alert">
-          {error} <button onClick={load}>Reload settings</button>
+          {error} <button onClick={()=>leave(load)}>Reload settings</button>
         </p>
       )}
       {group && (

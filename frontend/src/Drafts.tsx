@@ -1,3 +1,4 @@
+import { useLeave, usePending } from './Unsaved'
 import { useState, useEffect, useRef, type ComponentProps } from 'react'
 import { api, Dialog, Icon } from './shared'
 import { Assets, type Model } from './Assets'
@@ -23,7 +24,7 @@ export type Snapshot = {
   job: {
     name: string
     organization: string
-    dictionary?:string
+    dictionary?: string
     code: string
     scope: string
     exclusions: string
@@ -111,6 +112,7 @@ export function Drafts(props: Props) {
       (stage === 'All' || stageName(j) === stage) &&
       [j.code, j.name, j.organization].some((t) => t.toLowerCase().includes(query.trim().toLowerCase())),
   )
+  const leave = useLeave()
   const job = jobs.find((j) => j.id === selected) || (!selected ? jobs[0] : undefined)
   useEffect(() => {
     if (!selected && job) select(job.id)
@@ -129,7 +131,10 @@ export function Drafts(props: Props) {
         <select
           aria-label="Draft engagement"
           value={job?.id || ''}
-          onChange={(e) => select(e.target.value)}
+          onChange={(e) => {
+            const id = e.target.value
+            leave(() => select(id))
+          }}
         >
           {!job && <option value="">Select engagement</option>}
           {jobs.map((j) => (
@@ -185,7 +190,7 @@ export function Drafts(props: Props) {
                 {matches.map((j) => (
                   <tr key={j.id} aria-selected={j.id === job?.id}>
                     <td>
-                      <button onClick={() => select(j.id)}>
+                      <button onClick={() => j.id !== selected && leave(() => select(j.id))}>
                         {j.code} · {j.name}
                       </button>
                       <small>{j.organization}</small>
@@ -201,8 +206,10 @@ export function Drafts(props: Props) {
           </div>
         </details>
       )}
-      {job && !props.offline ? (
-        <Workspace key={job.id + job.status} {...props} initial={job.id} />
+      {job && (!props.offline || !props.analyst) ? (
+        <div hidden={props.offline} inert={props.offline}>
+          <Workspace key={job.id + job.status} {...props} initial={job.id} />
+        </div>
       ) : (
         <p>No available engagement.</p>
       )}
@@ -226,6 +233,18 @@ function Workspace(props: Props) {
   const [finding, review] = useState('')
   const [citation, setCitation] = useState('')
   const seq = useRef(0)
+  const [edition, resetEditor] = useState(0)
+  const leave = useLeave()
+  usePending(!!reason || notes.length > 0, 'Reviewer feedback')
+  useEffect(() => {
+    if (props.offline) {
+      show(false)
+      accept(false)
+      inspect(undefined)
+      setCitation('')
+      review('')
+    }
+  }, [props.offline])
   async function load(id?: string, section?: string) {
     const ticket = ++seq.current
     wait(true)
@@ -246,6 +265,7 @@ function Workspace(props: Props) {
       ])
       if (!shown) throw Error('Version unavailable')
       if (seq.current === ticket) {
+        resetEditor(ticket)
         set({ ...list, shown, version, before })
         review('')
         inspect(undefined)
@@ -298,7 +318,7 @@ function Workspace(props: Props) {
     return (
       <p role="status">
         {error || 'Loading assessment…'}
-        {error && <button onClick={() => load()}>Retry</button>}
+        {error && <button onClick={() => leave(() => void load())}>Retry</button>}
       </p>
     )
   const { shown: s, version, history, before, revision } = data
@@ -349,8 +369,10 @@ function Workspace(props: Props) {
       await load()
       void refresh()
     } catch (e) {
-      show(false)
-      await load()
+      if (!version) {
+        show(false)
+        await load()
+      }
       fail((e as Error).message)
     } finally {
       wait(false)
@@ -379,7 +401,11 @@ function Workspace(props: Props) {
       <div className="bar">
         <div className="actions">
           {data.preview && (
-            <button disabled={busy} className={!version ? 'selected' : ''} onClick={() => load()}>
+            <button
+              disabled={busy}
+              className={!version ? 'selected' : ''}
+              onClick={() => leave(() => void load())}
+            >
               Current preview
             </button>
           )}
@@ -388,13 +414,13 @@ function Workspace(props: Props) {
               disabled={busy}
               className={version?.id === v.id ? 'selected' : ''}
               key={v.id}
-              onClick={() => load(v.id)}
+              onClick={() => leave(() => void load(v.id))}
             >
               v{v.number} · {status(v)}
             </button>
           ))}
         </div>
-        <button disabled={busy} onClick={() => load()}>
+        <button disabled={busy} onClick={() => leave(() => void load())}>
           <Icon name="refresh-cw" />
           Refresh
         </button>
@@ -414,6 +440,7 @@ function Workspace(props: Props) {
       )}
       {!analyst && version?.accepted && (
         <Report
+          key={edition}
           id={initial}
           draftId={version.id}
           snapshot={s}
@@ -492,7 +519,8 @@ function Workspace(props: Props) {
               {job.code} · {job.name}
             </h2>
             <p>
-              {job.organization} · Reviewer {reviewer} · Dictionary {job.dictionary} · Knowledge v{inv.knowledge.version}
+              {job.organization} · Reviewer {reviewer} · Dictionary {job.dictionary} · Knowledge v
+              {inv.knowledge.version}
             </p>
           </div>
           {writable && (
@@ -862,6 +890,7 @@ function Workspace(props: Props) {
             if (!busy) show(false)
           }}
         >
+          {error && <p role="alert">{error}</p>}
           <p>
             {job.code} · {job.name} · Reviewer {reviewer}
           </p>

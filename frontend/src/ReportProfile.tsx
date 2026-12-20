@@ -1,3 +1,4 @@
+import { useLeave, usePending } from './Unsaved'
 import { useEffect, useState } from 'react'
 import { api, Icon } from './shared'
 
@@ -53,6 +54,8 @@ export function ReportProfile({
   const same = (a: Profile, b: Profile) =>
     a.layout === b.layout && a.limit === b.limit && a.grouping === b.grouping
   const overwrite = entry?.name === clean
+  const leave = useLeave()
+  usePending(name !== selected || !same(entry || profile, draft), 'Report profile')
   function choose(item?: Named) {
     select(item?.name || '')
     rename(item?.name || '')
@@ -150,7 +153,10 @@ export function ReportProfile({
                 <select
                   disabled={busy}
                   value={selected}
-                  onChange={(e) => choose(items.find((i) => i.name === e.target.value))}
+                  onChange={(e) => {
+                    const next = items.find((i) => i.name === e.target.value)
+                    leave(() => choose(next), 'Report profile')
+                  }}
                 >
                   <option value="">New from default</option>
                   {items.map((i) => (
@@ -173,7 +179,7 @@ export function ReportProfile({
                   }}
                 />
               </label>
-              <button disabled={busy} onClick={() => choose()}>
+              <button disabled={busy} onClick={() => leave(() => choose(), 'Report profile')}>
                 New profile
               </button>
             </div>

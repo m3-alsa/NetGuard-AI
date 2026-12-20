@@ -353,6 +353,6 @@ def description():
         "paths": paths,
         "x-events": {
             "notifications/stream": "refresh → GET /notifications",
-            "tasks/{tid}/stream": "Assigned analyst only · task revision → GET /tasks",
+            "tasks/{tid}/stream": "Assigned analyst only · task revision → GET /tasks, revoked → clear assignment",
         },
     }

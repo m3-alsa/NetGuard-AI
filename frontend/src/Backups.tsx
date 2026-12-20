@@ -1,3 +1,4 @@
+import { useLeave, usePending } from './Unsaved'
 import { useEffect, useState } from 'react'
 import { api, Dialog, Icon } from './shared'
 import './management.css'
@@ -87,6 +88,7 @@ export function Backups({ go }: { go: (page: string, section?: string) => void }
     wait(true)
     fail('')
     tell('')
+    let success = ''
     try {
       if (action !== 'load') {
         const result = await api<Preview & { database?: string }>(
@@ -100,26 +102,26 @@ export function Backups({ go }: { go: (page: string, section?: string) => void }
           confirm(false)
           return
         }
-        tell(
+        success =
           action === 'restore'
             ? 'Recovered and verified · ' + result.database
             : action === 'configure'
               ? 'Schedule saved.'
               : action === 'create'
                 ? 'Backup verified.'
-                : 'Temporary files removed.',
-        )
+                : 'Temporary files removed.'
       }
       const next = await api<Overview>('backups')
       set(next)
       edit(next.policy)
+      tell(success)
     } catch (e) {
-      fail((e as Error).message)
+      fail(success ? success + ' History unavailable. Reload before continuing.' : (e as Error).message)
       if (action !== 'load')
         try {
           const latest = await api<Overview>('backups')
           set(latest)
-          if (latest.revision !== panel?.revision) edit(latest.policy)
+          if (action !== 'configure' && latest.revision !== panel?.revision) edit(latest.policy)
         } catch {
           /* Keep the last view until reload. */
         }
@@ -133,6 +135,8 @@ export function Backups({ go }: { go: (page: string, section?: string) => void }
     void run()
   }, [])
   const dirty = JSON.stringify(policy) !== JSON.stringify(panel?.policy)
+  const leave = useLeave()
+  usePending(!!panel && dirty, 'Backup policy')
   const rows = panel?.history.filter(
     (r) =>
       (filter === 'All' || [r.trigger, r.status].includes(filter)) &&
@@ -149,7 +153,7 @@ export function Backups({ go }: { go: (page: string, section?: string) => void }
           <p>Local PostgreSQL · Evidence, reports, accounts and settings</p>
         </div>
         <div className="mgButtons">
-          <button disabled={busy} onClick={() => run()}>
+          <button disabled={busy} onClick={() => leave(() => void run())}>
             <Icon name="refresh-cw" />
             Reload
           </button>

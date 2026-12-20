@@ -1,3 +1,4 @@
+import {Unsaved,useLeave} from './Unsaved'
 import {Audit, Explorer, SettingsPanel} from './Console'
 import {useInbox} from './Notifications'
 import {DataCenter} from './DataCenter'
@@ -70,14 +71,31 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   const current=useRef(0)
   const pending=useRef(false)
   const saving=useRef(false)
+  const leave=useLeave()
   function go(page:string,filter='All'){
+    leave(()=>navigate(page,filter))
+  }
+  function navigate(page:string,filter='All'){
     rememberView(undefined)
     setFilter(filter);setPage(page);focusSource('')
   }
+  function revoke(id:string){
+    // Invalidate any response issued before the stream revoked access.
+    current.current++
+    pending.current=false
+    watch('');rememberView(undefined);selectTask('');focusSource('')
+    setQueue(q=>({...q,items:q.items.filter(t=>t.engagement!==id)}))
+    setJobs(j=>j.filter(x=>x.id!==id))
+    setReceipts(r=>r.filter(x=>x.engagement!==id))
+    setEvents([])
+  }
   function inspectMonitor(){
+    leave(openMonitor)
+  }
+  function openMonitor(){
     if(!watched||offline)return
     if(page!=='My operations'){
-      go('My operations',watched.engagement)
+      navigate('My operations',watched.engagement)
       rememberView({page,filter,task:watched.id,top:window.scrollY})
     }else{
       setFilter(watched.engagement)
@@ -90,11 +108,12 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   async function refresh(){
     pending.current=true
     const seq=++current.current
+    const assignments=api<{items:Engagement[]}>('engagements')
     try{
       const [a,d,j,c,q,ev]=await Promise.all([
         manager?api<{items:Account[]}>('accounts'):Promise.resolve({items:[]}),
         api<{events:EventRow[]}>('dashboard/'+user.role),
-        api<{items:Engagement[]}>('engagements'),
+        assignments,
         manager?api<{items:Client[]}>('clients'):Promise.resolve({items:[]}),
         analyst?api<Queue>('tasks'):null,
         analyst||page==='Evidence'||page==='Assets'?api<{items:Receipt[]}>('evidence'):null
@@ -107,8 +126,19 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
       setJobs(j.items);setClients(c.items);setAccounts(a.items);setEvents(d.events)
       stamp(new Date().toLocaleTimeString('en-GB')); fail('')
     }catch(e){
+      const allowed=await assignments.catch(err=>[401,403,404].includes(err.status)?{items:[]}:null)
       if(seq!==current.current)return
       setReceipts([]);setOffline(true)
+      if(allowed&&!manager){
+        setJobs(allowed.items)
+        setEvents([])
+        setQueue(q=>({...q,items:q.items.filter(t=>allowed.items.some(j=>j.id===t.engagement))}))
+        if(watched&&!allowed.items.some(j=>j.id===watched.engagement))watch('')
+      }
+      if(user.role==='reviewer'&&page==='Drafts'){
+        fail('Sync unavailable. Editing is paused until access is verified.')
+        return
+      }
       if(analyst){fail('Sync unavailable. Decisions are disabled until reconnection.');return}
       setJobs([]);setClients([]);setAccounts([]);setEvents([]);stamp('');fail((e as Error).message)
     }finally{if(seq===current.current)pending.current=false}
@@ -143,7 +173,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   const lower=period==='Custom'?new Date(from+'T00:00:00'):since
   const activity=events.filter(row=>new Date(row.time)>=lower&&new Date(row.time)<until)
   return <div className={'page shell'+(prefs.light?' light':'')+(prefs.collapsed?' collapsed':'')}>
-    <Navigation role={user.role} page={page} go={go} change={change} logout={logout} mobile={mobile} close={()=>menu(false)}/>
+    <Navigation role={user.role} page={page} go={go} change={()=>leave(change)} logout={()=>leave(logout)} mobile={mobile} close={()=>menu(false)}/>
     <div className="surface">
       <header><nav>
         <button className="openMobile" aria-label="Open navigation" onClick={()=>menu(true)}><Icon name="panel-left"/></button>
@@ -154,7 +184,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
         <span className="username">{user.name}</span><button className="avatar" aria-label="Personal preferences" onClick={()=>accountMenu(true)}>{user.name[0].toUpperCase()}</button>
       </nav></header>
       {error&&<p role="alert">{error}</p>}
-      {page==='Service health'?<Services/>:<main>
+      {page==='Service health'?<Services go={go}/>:<main>
         {returnView&&watched?.id===returnView.task&&!offline&&
           (returnView.filter==='All'||jobs.some(j=>j.id===returnView.filter))&&
           <button className="monitorBack" onClick={()=>{
@@ -205,7 +235,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
     </div>
     {watched&&<TaskMonitor key={watched.id+monitorKey} task={watched} code={jobs.find(j=>j.id===watched.engagement)?.code||''}
       updated={updated} offline={offline} refresh={()=>{if(!pending.current)void refresh()}} close={()=>watch('')}
-      inspect={inspectMonitor}/>}
+      revoke={()=>revoke(watched.engagement)} inspect={inspectMonitor}/>}
     {personal&&<Dialog title="Personal preferences" close={()=>accountMenu(false)}>
       <p>{user.name} · {user.role}</p>
       <button onClick={()=>update({light:!prefs.light})}>Theme · {prefs.light?'Light':'Dark'}</button>
@@ -257,7 +287,7 @@ function App(){
       <div className="page"><SignIn key={user?.id||'login'} change={!!user} done={enter}
         cancel={change?()=>setChange(false):undefined}/>
         {user?.mustChange&&<button className="leave" onClick={logout}>Sign out</button>}</div>:
-      <Workspace key={user.id} user={user} change={()=>setChange(true)} logout={logout}/>}
+      <Unsaved key={user.id+user.role}><Workspace user={user} change={()=>setChange(true)} logout={logout}/></Unsaved>}
   </>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

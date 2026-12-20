@@ -1,3 +1,4 @@
+import { usePending } from './Unsaved'
 import { useState, useEffect } from 'react'
 import { api, Dialog, Icon } from './shared'
 import type { Snapshot } from './Drafts'
@@ -18,6 +19,7 @@ type State = {
   digest: string | null
   brand: Branding
   blocked: string[]
+  modelConfigured: boolean
   suggestion: string | null
   corrections: { time: string; reason: string; actor: string; old: string; new: string }[]
 }
@@ -188,15 +190,7 @@ export function Report({
     }
   }, [path, needsRequest])
   const dirty = !!working && !!state && JSON.stringify(working) !== JSON.stringify(state.working)
-  useEffect(() => {
-    if (!dirty) return
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = true
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
+  usePending(dirty || !!reason, 'Report working copy')
   if (!state || !working)
     return (
       <p role="status" id="editor">
@@ -347,8 +341,12 @@ export function Report({
                       </button>
                     </>
                   ) : (
-                    <button disabled={generating} onClick={generateText}>
-                      {generating ? 'Generating…' : 'Request local suggestion'}
+                    <button disabled={generating || !state.modelConfigured} onClick={generateText}>
+                      {!state.modelConfigured
+                        ? 'Local model not configured'
+                        : generating
+                          ? 'Generating…'
+                          : 'Request local suggestion'}
                     </button>
                   )}
                 </div>
@@ -489,17 +487,23 @@ export function Report({
 
 export function Template() {
   const [brand, set] = useState<Branding>()
+  const [original, remember] = useState<Branding>()
+  usePending(JSON.stringify(brand) !== JSON.stringify(original), 'Report template')
+  function apply(next: Branding) {
+    set(next)
+    remember(next)
+  }
   const [message, tell] = useState('')
   const [busy, wait] = useState(false)
   useEffect(() => {
     api<Branding>('report-template')
-      .then(set)
+      .then(apply)
       .catch((e) => tell(e.message))
   }, [])
   async function save() {
     wait(true)
     try {
-      set(await api<Branding>('report-template', brand))
+      apply(await api<Branding>('report-template', brand))
       tell('Template saved. Approved documents are unchanged.')
     } catch (e) {
       tell((e as Error).message)

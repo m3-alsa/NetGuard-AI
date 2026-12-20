@@ -101,6 +101,7 @@ def editor(eid):
             return invalid("No accepted draft available.", 404)
         snapshot, state = record
         state["brand"] = branding(cur)
+        state["modelConfigured"] = console.model_configured()
         state["blocked"] = review.integrity(cur, eid, snapshot)
         cur.execute(
             """SELECT corrected,reason,old_digest,new_digest,a.display_name FROM report_correction c
@@ -276,6 +277,7 @@ def suggest(eid):
         if not text:
             result = assistance.suggest_owner(assistance.local_model)
             if not result.text:
+                console.record(cur,"Local suggestion unavailable",eid,category="Errors")
                 return invalid(
                     "Local suggestion unavailable. Continue editing manually.", 503
                 )

@@ -3,7 +3,7 @@ import type { Engagement } from './Registry'
 import type { Queue } from './Operations'
 import { api, Icon, type Role } from './shared'
 import { timeAgo } from './workspace'
-import type { Health } from './status'
+import { resources, keepReading, type Health } from './status'
 
 export function useHealth(enabled: boolean) {
   const [health, set] = useState<Health | null>()
@@ -15,7 +15,7 @@ export function useHealth(enabled: boolean) {
         const h = await api<Health>('health', undefined, undefined, 5000)
         if (!stopped) set(h)
       } catch {
-        if (!stopped) set(null)
+        if (!stopped) set(keepReading)
       }
     }
     void read()
@@ -32,7 +32,11 @@ export function Heartbeat({ health }: { health?: Health | null }) {
   return (
     <div className="workerLine" role="status">
       <span className={'signal ' + (health?.worker === 'online' ? 'on' : 'off')} />
-      {health === undefined ? 'Checking worker…' : 'Worker ' + (health?.worker || 'unknown')}
+      {health?.stale
+        ? 'Worker · stale'
+        : health === undefined
+          ? 'Checking worker…'
+          : 'Worker ' + (health?.worker || 'unknown')}
       <span>Heartbeat · {timeAgo(health?.seen ? Date.parse(health.seen) / 1000 : undefined)}</span>
     </div>
   )
@@ -145,7 +149,23 @@ export function Overview({ role, jobs, queue, offline, updated, go }: Props) {
           ))}
         </div>
         {manager ? (
-          <Heartbeat health={health} />
+          <>
+            <Heartbeat health={health} />
+            <button className="overviewHealth" onClick={() => go('Service health')}>
+              <Icon name="activity" />
+              {resources(health).map((m) => (
+                <span className={m.alert ? 'warn' : ''} key={m.label}>
+                  {m.label} {m.text}
+                </span>
+              ))}
+              {health?.checked && (
+                <time>
+                  {health.stale ? 'Stale · ' : ''}
+                  {new Date(health.checked).toLocaleTimeString('en-GB')}
+                </time>
+              )}
+            </button>
+          </>
         ) : (
           <p>
             {role === 'analyst'

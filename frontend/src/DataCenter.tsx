@@ -1,3 +1,4 @@
+import { useLeave } from './Unsaved'
 import { useEffect, useState } from 'react'
 import { api, Dialog, Icon } from './shared'
 import type { Readers } from './Integrations'
@@ -475,11 +476,13 @@ function Databases({ db, go }: { db: Database; go: (page: string) => void }) {
         <button className="primary" disabled={busy} onClick={check}>
           {busy ? 'Verifying…' : 'Verify files'}
         </button>
-        {['Dictionary','Knowledge', 'Backups','Service health', 'Settings', 'Activity log'].map((page) => (
-          <button key={page} onClick={() => go(page)}>
-            {page}
-          </button>
-        ))}
+        {['Dictionary', 'Knowledge', 'Backups', 'Service health', 'Settings', 'Activity log'].map(
+          (page) => (
+            <button key={page} onClick={() => go(page)}>
+              {page}
+            </button>
+          ),
+        )}
       </div>
     </section>
   )
@@ -487,6 +490,7 @@ function Databases({ db, go }: { db: Database; go: (page: string) => void }) {
 
 export function DataCenter({ go }: { go: (page: string) => void }) {
   const [data, set] = useState<Catalog>()
+  const leave = useLeave()
   const [tab, select] = useState(tabs[0])
   const [modal, show] = useState(false)
   const [error, fail] = useState('')
@@ -521,13 +525,15 @@ export function DataCenter({ go }: { go: (page: string) => void }) {
           aria-label="Refresh data center"
           disabled={busy}
           onClick={() => {
-            tell('')
-            void refresh()
+            leave(() => {
+              tell('')
+              void refresh()
+            })
           }}
         >
           <Icon name="refresh-cw" />
         </button>
-        <button className="primary" disabled={busy} onClick={() => show(true)}>
+        <button className="primary" disabled={busy} onClick={() => leave(() => show(true))}>
           <Icon name="files" />
           Import CSV
         </button>
@@ -538,8 +544,11 @@ export function DataCenter({ go }: { go: (page: string) => void }) {
             key={t}
             aria-pressed={tab === t}
             onClick={() => {
-              select(t)
-              tell('')
+              if (t !== tab)
+                leave(() => {
+                  select(t)
+                  tell('')
+                })
             }}
           >
             {t}
