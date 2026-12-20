@@ -2,7 +2,7 @@
 
 ## Nuclei-Control-Panel
 
-Worker signal styles and relative time in dashboard.css and workspace.ts, plus severity labels in assessment.css. Adapted from `payload/templates/index.html` in the local reference snapshot. Source SHA-256 `e96260ef61d67e332f0c5396a068c1cb78cadfd4a94018fafe04b624c8781fc7`.
+Worker signal styles and relative time in dashboard.css and workspace.ts, severity labels in assessment.css and the indeterminate activity animation in operations.css. Adapted from `payload/templates/index.html` in the local reference snapshot. Source SHA-256 `e96260ef61d67e332f0c5396a068c1cb78cadfd4a94018fafe04b624c8781fc7`.
 
 MIT License
 

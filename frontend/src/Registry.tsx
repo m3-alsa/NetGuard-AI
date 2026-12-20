@@ -586,7 +586,7 @@ export function Registry({ initial,reports,drafts,assets,evidence,queue,openTask
               {item.status} · Authorization {item.permission}
             </p>
             {item.closedAt && <p>Closed · {date(item.closedAt)} · {Object.values(item.finalNames || {}).join(' · ')}</p>}
-            {queue&&item.status==='Active'&&<section><div className="bar"><h3>My tasks</h3><button className="primary" onClick={()=>openTasks(item.id,'')}>Open workspace</button></div>
+            {queue&&item.status==='Active'&&<section><div className="bar"><h3>My tasks</h3><div className="tools"><button onClick={()=>openTasks(item.id,'')}>Open workspace</button><button className="primary" disabled={item.permission!=='Valid'} onClick={()=>openTasks('new:'+item.id,'')}>New task</button></div></div>
             {queue.items.filter(t=>t.engagement===item.id).map(t=><button key={t.id} className="item" onClick={()=>openTasks(item.id,t.id)}>T{t.number} · {t.name} · {t.status}</button>)}</section>}
             <button onClick={()=>evidence("job:"+item.id)}><Icon name="archive"/>View evidence</button>
             <button onClick={()=>assets(item.id)}><Icon name="database"/>View assets</button>

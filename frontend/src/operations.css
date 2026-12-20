@@ -1,28 +1,21 @@
 .operations {
   overflow-wrap: anywhere;
 }
-.operations .tools .primary,
-.operations fieldset > .primary {
-  background: var(--accent);
-  color: #061a2d;
+.operations :is(.tools, .bar, .sequenceFooter) button.primary {
+  background: #70d0ff;
+  color: #061529;
+  font:
+    650 14px Inter,
+    sans-serif;
 }
-.operations .op-context,
-.operations .taskHead,
-.operations .opLine {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.operations .op-context {
-  align-items: end;
-  margin: 18px 0;
+.operations :is(.tools, .sequenceFooter) button.primary:hover:not(:disabled) {
+  background: #99e1ff;
 }
 .operations label {
   display: block;
-  flex: 1;
+  min-width: 0;
+  font-size: 13px;
   font-weight: 550;
-  min-width: min(100%, 175px);
 }
 .operations input,
 .operations select {
@@ -31,244 +24,778 @@
   margin-top: 7px;
   min-width: 0;
 }
+.operations input[aria-invalid='true'] {
+  border-color: var(--warn);
+}
+.operations small {
+  display: block;
+  background: none;
+  color: var(--muted);
+  letter-spacing: 0;
+  margin: 0;
+  padding: 0;
+  font:
+    12px/1.5 Inter,
+    sans-serif;
+}
+.operations .op-context,
+.operations .taskHead,
+.operations .attempt,
+.operations .taskKPIs,
+.operations .seqHeading,
+.operations .sequenceFooter,
+.operations .seqActions,
+.operations .seqRow,
+.operations .profileTabs,
+.operations .op .bar b,
+.operations .taskKPIs span,
+.operations .seqHeading h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.operations .op-context {
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 16px 0 8px;
+}
+.op-context label {
+  flex: 1 1 154px;
+}
+.op-context label:first-child {
+  flex: 1.3 1 220px;
+}
+.operations .returnJob {
+  min-height: 43px;
+  color: var(--accent);
+}
+.operations .bar {
+  min-height: 0;
+  padding: 10px 0;
+  gap: 10px;
+  flex-wrap: wrap;
+  border: none;
+}
+.operations .bar button {
+  font:
+    500 13px Inter,
+    sans-serif;
+}
+.operations .bar p {
+  margin: 5px 0;
+  line-height: 1.5;
+}
 .operations .task,
-.operations .blank {
-  border: 1px solid var(--line);
-  border-radius: 14px;
+.operations .blank,
+.taskFilter {
   background: var(--panel);
-  margin-bottom: 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
 }
 .operations .blank {
   text-align: center;
-  padding: 48px 20px;
+  padding: 44px 16px;
+}
+.operations .blank button {
+  margin: auto;
 }
 .operations .blank i {
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   color: var(--accent);
+}
+.taskFilters {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+  margin: 22px 0;
+}
+.taskFilter {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  text-align: left;
+  gap: 6px;
+  padding: 14px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.taskFilter i {
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--metric, var(--accent));
+  width: 19px;
+  height: 19px;
+}
+.taskFilter strong {
+  grid-row: 1;
+  display: block;
+  font-size: 23px;
+  color: var(--text);
+  font-weight: 660;
+}
+.taskFilter span {
+  grid-column: span 2;
+}
+.taskFilter[aria-pressed='true'] {
+  border-color: var(--metric, var(--accent));
+  background: color-mix(in srgb, var(--metric, var(--accent)) 11%, var(--panel));
+  color: var(--text);
+}
+.taskFilter.tone1,
+.taskFilter.tone6 {
+  --metric: var(--warn);
+}
+.taskFilter.tone4 {
+  --metric: #ad8aff;
+}
+.taskFilter.tone5 {
+  --metric: var(--ok);
+}
+.operations .task {
+  margin-bottom: 14px;
+  overflow: hidden;
+}
+.operations .taskOpen {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--line));
 }
 .operations .taskHead {
-  padding: 20px;
+  padding: 18px 20px;
   text-align: left;
   width: 100%;
+  flex-wrap: wrap;
+  gap: 14px;
   font-size: 13px;
+  scroll-margin: 90px;
 }
-.taskHead span:first-child,
-.opLine > span {
-  flex: 1;
-  min-width: min(100%, 175px);
-}
-.taskHead strong {
-  display: block;
-  margin-top: 6px;
-  font-size: 17px;
-}
-.operations small,
-.operations .attempt,
-.operations .log p {
-  font-size: 13px;
-  color: var(--muted);
-}
-.operations .state,
-.operations summary,
-.operations .opLine button {
-  color: var(--accent);
-}
-.operations .state,
-.operations .caution {
-  font-weight: 600;
-}
-.operations .caution {
-  color: #ffc36f;
-}
-.light .operations .caution {
-  color: #884500;
+.taskHead[aria-expanded='true'] {
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
 }
 .taskHead[aria-expanded='false'] i {
   transform: rotate(180deg);
 }
+.taskHead > span:first-child {
+  flex: 1;
+  min-width: min(100%, 170px);
+}
+.taskHead strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 17px;
+  line-height: 1.4;
+}
+.progressGroup {
+  display: grid;
+  gap: 7px;
+  min-width: 175px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.taskTrack {
+  display: flex;
+  gap: 3px;
+}
+.taskTrack > span {
+  height: 6px;
+  flex: 1;
+  background: var(--tone, var(--line));
+  border-radius: 4px;
+}
+.operations .done {
+  --tone: var(--ok);
+}
+.operations .processing {
+  --tone: var(--accent);
+}
+.operations :is(.blocked, .skipped) {
+  --tone: var(--warn);
+}
+.taskTrack .skipped {
+  background: repeating-linear-gradient(120deg, var(--warn) 0 3px, var(--line) 3px 6px);
+}
+.operations .state,
+.operations .opState {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tone, var(--accent));
+  border-radius: 7px;
+  padding: 6px 10px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.operations .state:before,
+.operations .opState:before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 100%;
+  background: currentColor;
+}
+.operations .caution {
+  font-weight: 600;
+  color: var(--warn);
+}
 .operations .taskBody {
-  padding: 0 20px 16px;
+  padding: 0 20px 7px;
 }
-.operations .bar {
+.operations .taskKPIs {
   flex-wrap: wrap;
-  padding: 10px 0;
-  gap: 8px;
-}
-.operations .op,
-.operations .opLine {
-  padding: 10px 15px;
-  background: var(--bg);
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  margin: 9px 0;
-}
-.operations .op.focus {
-  border-left: 3px solid var(--accent);
-}
-.operations .op .bar {
-  padding: 4px 0 8px;
-}
-.operations .op span {
+  gap: 12px 27px;
+  padding: 12px 0 15px;
+  color: var(--muted);
   font-size: 13px;
 }
+.taskKPIs span b {
+  color: var(--text);
+}
+.operations .decisionBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  color: var(--warn);
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 34%, transparent);
+  border-radius: 10px;
+  line-height: 1.45;
+  margin: 0 0 15px;
+}
+.decisionBanner i {
+  margin-top: 2px;
+}
+.operations .decisionBanner p {
+  margin: 3px 0 0;
+  color: var(--text);
+  font-size: 13px;
+}
+/* Nuclei-Control-Panel indeterminate activity pattern. See THIRD-PARTY.md.
+   Only indicates a running sequence. Segment colors above represent server states. */
+.taskMotion {
+  height: 4px;
+  background: var(--bg);
+  border-radius: 99px;
+  overflow: hidden;
+  margin: 0 0 14px;
+}
+.taskMotion span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--ok));
+  width: 35%;
+  animation: taskSweep 1.8s ease infinite;
+}
+@keyframes taskSweep {
+  0% {
+    margin-left: -35%;
+  }
+  100% {
+    margin-left: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .taskMotion span {
+    animation: none;
+    width: 100%;
+  }
+}
+.operations .opTimeline {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding-left: 41px;
+  margin-bottom: 10px;
+}
+.opTimeline:before {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: 26px;
+  bottom: 24px;
+  width: 1px;
+  background: var(--line);
+}
+.operations .op {
+  position: relative;
+  padding: 12px 14px;
+  background: var(--bg);
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.operations .op.focus {
+  border-color: var(--tone, var(--accent));
+}
+.operations .op .bar {
+  padding: 0 0 2px;
+  color: var(--text);
+  font-size: 14px;
+}
+.operations .opNumber,
+.seqIndex {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  color: var(--tone, var(--accent));
+  background: var(--panel);
+  border: 1px solid currentColor;
+  font-size: 13px;
+  font-weight: 650;
+}
+.operations .opNumber {
+  position: absolute;
+  left: -42px;
+  top: 12px;
+}
+.operations .op.waiting {
+  --tone: var(--muted);
+}
 .operations .attempt {
-  margin: 12px 0 0;
-  line-height: 1.6;
+  flex-wrap: wrap;
+  gap: 5px 20px;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 9px 0 0;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  line-height: 1.55;
+}
+.attemptTime b {
+  color: var(--text);
+  margin-right: 6px;
+}
+.operations .attempt p {
+  margin: 0;
+}
+.operations .attempt button {
+  margin-left: auto;
 }
 .operations summary {
   display: block;
   padding: 12px 0;
   cursor: pointer;
-  font-size: 14px;
+  color: var(--accent);
+  font-size: 13px;
 }
 .operations summary:before {
   content: '+ ';
-  font-weight: bold;
+  font-weight: 700;
 }
 .operations details[open] > summary:before {
   content: '− ';
 }
-.operations dialog {
-  width: 720px;
+.operations .log p {
+  font:
+    12px/1.6 Mono,
+    monospace;
+  padding: 5px 10px;
+  border-left: 2px solid var(--line);
 }
-.operations fieldset {
+.operations dialog {
+  width: 560px;
+}
+.operations dialog:has(.sequenceForm) {
+  width: 1140px;
+  max-height: 94dvh;
+  padding: 0;
+  scroll-padding: 64px 0 94px;
+}
+.operations dialog:has(.sequenceForm) > .pair,
+.operations .sequenceFooter {
+  position: sticky;
+  background: var(--panel);
+  z-index: 2;
+  padding: 13px 22px;
+}
+.operations dialog:has(.sequenceForm) > .pair {
+  top: 0;
+  border-bottom: 1px solid var(--line);
+}
+.operations .sequenceFooter {
+  bottom: 0;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.operations .sequenceFooter small {
+  margin-top: 4px;
+}
+.operations .sequenceFooter p {
+  margin: 0;
+  color: var(--warn);
+}
+.operations fieldset.sequenceForm {
   min-width: 0;
   border: 0;
-  padding: 0;
+  margin: 0;
+  padding: 17px 22px 20px;
 }
-.operations .profiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
-  gap: 10px;
-  margin: 12px 0;
-}
-.operations .profiles button {
-  display: grid;
-  gap: 6px;
-  justify-content: start;
-  text-align: left;
-  border-color: var(--line);
-  padding: 13px;
-}
-.operations .profiles b {
-  color: var(--accent);
-}
-.operations dialog label {
+.operations dialog:not(:has(.sequenceForm)) label {
   margin-top: 12px;
 }
-.operations .opLine {
-  padding: 2px 8px 2px 14px;
+.sequenceFields {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 1.25fr;
+  gap: 16px;
 }
-@media (max-width: 600px) {
-  .operations .taskBody {
-    padding: 0 12px 10px;
+.operations .sequenceScope {
+  border: none;
+}
+.sequenceScope pre {
+  white-space: pre-wrap;
+  font:
+    12px/1.6 Mono,
+    monospace;
+  margin: 6px 0 10px;
+}
+.sequenceNotice {
+  background: var(--wash);
+  padding: 10px;
+  border-radius: 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.builderSwitch {
+  display: none;
+}
+.operations .builder {
+  display: grid;
+  grid-template-columns: 1fr 1.05fr;
+  gap: 18px;
+}
+.operations .builder > section {
+  min-width: 0;
+  border: 1px solid var(--line);
+  padding: 15px;
+  border-radius: 12px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  height: clamp(375px, calc(94dvh - 338px), 610px);
+}
+.operations .seqHeading {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.operations .seqHeading h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.seqHeading h3 i {
+  color: var(--accent);
+}
+.operations .bundle {
+  padding: 9px 12px;
+  background: var(--wash);
+  text-align: left;
+  gap: 12px;
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+}
+.bundle span {
+  flex: 1;
+}
+.bundle strong,
+.bundle i {
+  color: var(--accent);
+}
+.bundle b,
+.seqName b,
+.profiles b {
+  font-weight: 600;
+  font-size: 13px;
+}
+.operations .builder input,
+.operations .builder select {
+  padding: 10px;
+  background: var(--panel);
+  font-size: 13px;
+}
+.profileTabs {
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.operations .profileTabs,
+.operations .seqActions {
+  gap: 3px;
+}
+.profileTabs button,
+.builderSwitch button {
+  padding: 7px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 550;
+}
+.profileTabs button[aria-pressed='true'],
+.builderSwitch button[aria-pressed='true'] {
+  background: var(--wash);
+  color: var(--accent);
+}
+.operations .profiles,
+.sequenceRows {
+  overflow: auto;
+  scrollbar-width: thin;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 3px;
+  scroll-padding: 5px;
+}
+.operations .profiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.operations .profiles button,
+.opLine {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  text-align: left;
+  border-radius: 9px;
+}
+.operations .profiles button {
+  justify-content: space-between;
+  padding: 10px;
+  align-items: start;
+  gap: 5px;
+  position: relative;
+}
+.operations .profiles small {
+  font-size: 11px;
+}
+.operations .profiles b {
+  display: block;
+  margin: 4px 0;
+}
+.operations .profiles button:hover,
+.operations .profiles .chosen,
+.opLine.editing {
+  border-color: var(--accent);
+}
+.operations .profiles .chosen {
+  background: color-mix(in srgb, var(--wash) 55%, var(--panel));
+}
+.operations .addition {
+  text-align: right;
+  color: var(--accent);
+  font-size: 10px;
+  flex: none;
+}
+.operations .addition b {
+  margin: 0 0 0 auto;
+  font-size: 19px;
+}
+.operations .seqEmpty {
+  margin: auto;
+  text-align: center;
+  max-width: 270px;
+  line-height: 1.5;
+  color: var(--muted);
+  padding: 24px;
+}
+.seqEmpty i {
+  display: block;
+  width: 38px;
+  height: 38px;
+  margin: 0 auto 14px;
+  color: var(--accent);
+}
+.seqEmpty p {
+  font-size: 13px;
+  margin: 6px 0;
+}
+.sequenceTip {
+  font-size: 12px;
+  margin: 0 0 10px;
+}
+.seqName {
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  gap: 10px;
+}
+.seqName span:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+}
+.operations .seqName small {
+  font-size: 11px;
+  margin-top: 3px;
+}
+.seqName i {
+  color: var(--accent);
+}
+.seqIndex {
+  border: none;
+  background: var(--wash);
+}
+.seqRow {
+  padding: 5px 6px;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.operations .seqActions button {
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 34px;
+  color: var(--muted);
+  padding: 0;
+}
+.operations .seqActions button:last-child:hover {
+  color: #f67a82;
+}
+.operations .seqEdit {
+  border-top: 1px solid var(--line);
+  padding: 12px;
+}
+.operations .seqEdit label + label {
+  margin-top: 12px;
+}
+.operations .seqEdit .seqHeading {
+  margin: 10px 0 0;
+}
+.operations .seqEdit button {
+  color: var(--accent);
+  background: var(--wash);
+  padding: 6px 13px;
+}
+@media (max-width: 1170px) {
+  .taskFilters {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .operations dialog {
-    padding: 16px;
+}
+@media (max-width: 900px) {
+  .operations .builder {
+    display: block;
   }
-  .operations .taskHead {
-    padding: 15px;
-  }
-  .operations .bar {
+  .operations .builderSwitch {
     display: flex;
+    gap: 6px;
+    margin: 5px 0 12px;
   }
+  .operations .builder:not(.sequencePanel) > section:last-child,
+  .operations .builder.sequencePanel > section:first-child {
+    display: none;
+  }
+  .operations .builder > section {
+    height: auto;
+    min-height: 240px;
+  }
+  .operations .builderSwitch button {
+    flex: 1;
+    justify-content: center;
+    border: 1px solid var(--line);
+    font-size: 14px;
+  }
+  .operations .sequenceFields {
+    grid-template-columns: 1fr 1fr;
+  }
+  .sequenceFields label:last-child {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 620px) {
   .operations .heading {
     align-items: start;
     flex-direction: column;
   }
-}
-
-.operations small {
-  background: none;
-  letter-spacing: 0;
-  padding: 0;
-  margin: 0;
-  display: block;
-}
-.operations .opLine > div {
-  display: flex;
-  margin-left: auto;
-}
-.operations .opLine button {
-  font-size: 17px;
-  padding: 6px 10px;
-}
-.operations .bar {
-  border: none;
-  min-height: 0;
-}
-.operations .op .bar b {
-  color: var(--text);
-}
-.operations .profiles button {
-  gap: 3px;
-  padding: 10px;
-}
-.operations .profiles small {
-  color: var(--muted);
-}
-.operations .op small {
-  padding-top: 4px;
-}
-.operations .taskHead strong {
-  line-height: 1.4;
-}
-.operations .taskHead .state {
-  background: var(--wash);
-  padding: 6px 10px;
-  border-radius: 6px;
-}
-.operations .taskHead span:first-child {
-  min-width: min(100%, 205px);
-}
-.operations .bar button.primary,
-.operations .tools .primary {
-  color: #061529;
-  background: #70d0ff;
-  font:
-    600 14px Inter,
-    sans-serif;
-}
-.operations fieldset > .primary {
-  color: #061529;
-  background: #70d0ff;
-}
-.operations fieldset .bar h3 {
-  margin: 4px 0;
-}
-.operations .op-context {
-  margin: 10px 0;
-}
-.operations .opLine {
-  min-height: 40px;
-}
-.operations .taskHead {
-  scroll-margin: 95px 0;
-}
-@media (min-width: 950px) {
-  .operations dialog:has(fieldset) {
-    width: 990px;
+  .operations .taskBody {
+    padding: 0 12px 8px;
   }
-  .operations .builder {
+  .operations .taskHead {
+    padding: 14px;
+    gap: 10px;
+  }
+  .operations .progressGroup {
+    order: 4;
+    flex-basis: 100%;
+  }
+  .operations .taskFilters {
+    gap: 6px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .taskFilter {
+    padding: 10px;
+    gap: 3px;
+  }
+  .taskFilter strong {
+    font-size: 19px;
+  }
+  .operations .taskKPIs {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 22px;
-    margin-top: 16px;
+    gap: 10px;
   }
-  .operations .builder h3 {
-    margin-top: 5px;
+  .operations .taskKPIs span {
+    gap: 5px;
+    font-size: 12px;
   }
-  .operations .builder section {
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 14px;
+  .operations .op-context {
+    gap: 10px;
+  }
+  .operations .opTimeline {
+    padding-left: 28px;
+  }
+  .opTimeline:before {
+    left: 9px;
+  }
+  .operations .opNumber {
+    width: 22px;
+    height: 22px;
+    left: -31px;
+    top: 14px;
+  }
+  .operations .attempt button {
+    margin-left: 0;
+  }
+  .operations .sequenceFields {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .operations fieldset.sequenceForm {
+    padding: 12px;
+  }
+  .operations .sequenceFooter,
+  .operations dialog:has(.sequenceForm) > .pair {
+    padding: 9px 12px;
+  }
+  .operations .sequenceFooter {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .operations .sequenceFooter small {
+    font-size: 11px;
+  }
+  .operations .sequenceFooter button.primary {
+    padding: 12px;
+  }
+  .operations .builder > section {
+    padding: 10px;
   }
   .operations .profiles {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
   }
-  .operations .opLine {
-    font-size: 13px;
-    gap: 4px;
+  .operations .seqName {
+    flex-basis: 100%;
+  }
+  .operations .seqRow {
+    gap: 0;
+  }
+  .operations .seqActions {
+    margin-left: auto;
+  }
+  .operations .seqActions button {
+    width: 40px;
+    height: 38px;
+  }
+  .operations .profileTabs button {
+    padding: 7px 6px;
   }
 }

@@ -1,6 +1,7 @@
 """Ordered local sample processing. No external inputs, commands or hosts."""
 
 import json
+import re
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -92,6 +93,31 @@ def authorized(cur, eid):
         return invalid("Authorization is not current.", 403)
 
 
+def operation_spec(entry):
+    """Resolve one immutable local profile and its optional, display-only label.
+
+    Old clients send a profile ID. Never accept client-supplied sources, worker
+    status or attempts. Labels stay outside the input used by the worker.
+    """
+    if isinstance(entry, str):
+        entry = {"profile": entry}
+    if not isinstance(entry, dict) or set(entry) - {"profile", "label"}:
+        raise ValueError
+    profile = entry.get("profile")
+    label = entry.get("label", "")
+    if (
+        not isinstance(profile, str)
+        or profile not in profiles
+        or not isinstance(label, str)
+        or len(label) > 60
+        or re.search(
+            r"[\x00-\x1f\x7f-\x9f\ud800-\udfff\u2028-\u202e\u2066-\u2069]", label
+        )
+    ):
+        raise ValueError
+    return profile, label.strip()
+
+
 @routes.post("")
 def create():
     try:
@@ -106,9 +132,14 @@ def create():
         or len(fields["name"]) > 90
         or not isinstance(ops, list)
         or not 1 <= len(ops) <= 20
-        or not all(isinstance(p, str) and p in profiles for p in ops)
     ):
         return invalid("Use a name and 1–20 available sample profiles.")
+    try:
+        sequence = [operation_spec(entry) for entry in ops]
+    except ValueError:
+        return invalid(
+            "Choose available profiles and single-line labels up to 60 characters."
+        )
     with storage.transaction() as cur:
         denied = authorized(cur, eid)
         if denied:
@@ -130,12 +161,13 @@ def create():
             "operations": [
                 {
                     "profile": p,
+                    "label": label,
                     "source": profiles[p][0],
                     "name": profiles[p][1],
                     "status": "Waiting",
                     "attempts": [],
                 }
-                for p in ops
+                for p, label in sequence
             ],
         }
         record(t, "Task saved", g.user["name"], uid)
@@ -155,7 +187,8 @@ def create():
         if (
             row
             and all(row[0][k] == v for k, v in fields.items())
-            and [x["profile"] for x in row[0]["operations"]] == ops
+            and [(x["profile"], x.get("label", "")) for x in row[0]["operations"]]
+            == sequence
         ):
             return row[0]
         return invalid("Task ID already used.", 409)
@@ -182,12 +215,18 @@ def decide(tid):
         cur.execute("SELECT state FROM analyst_task WHERE id=%s FOR UPDATE", (tid,))
         t = cur.fetchone()[0]
         action = g.body.get("action")
-        if t["version"] != g.body.get("version") or action not in {
-            "Ready": ["start"],
-            "Running": ["pause"],
-            "Paused": ["resume"],
-            "Needs decision": ["retry", "skip"],
-        }.get(t["status"], []):
+        version = g.body.get("version")
+        if (
+            type(version) is not int
+            or t["version"] != version
+            or action
+            not in {
+                "Ready": ["start"],
+                "Running": ["pause"],
+                "Paused": ["resume"],
+                "Needs decision": ["retry", "skip"],
+            }.get(t["status"], [])
+        ):
             return invalid("State changed. Refresh and review before continuing.", 409)
         op = t["operations"][t["index"]]
         if op["status"] == "Copy failed" and action == "retry":
@@ -199,10 +238,11 @@ def decide(tid):
             except ValueError:
                 return invalid("Invalid reason.")
             reason = fields["reason"]
-            if reason not in ("Input restored", "Coverage accepted", "Other") or (
+            preset = "Input restored" if action == "retry" else "Coverage accepted"
+            if reason not in (preset, "Other") or (
                 reason == "Other" and not fields["note"]
             ):
-                return invalid("Choose a reason and explain Other.")
+                return invalid("Choose a reason for this action and explain Other.")
             message += " · " + reason + " " + fields["note"]
             op["attempts"][-1]["decision"] = {
                 **fields,

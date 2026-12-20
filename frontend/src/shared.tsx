@@ -14,6 +14,10 @@ export function Icon({name}: {name:string}) {
 export function Logo(){
   return <b className="brand"><Icon name="shield-check"/>NetGuard <em>AI</em></b>
 }
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {super(message)}
+}
+
 export async function api<T>(path:string, body?:unknown, method:'POST'|'PUT'='POST',timeout=10000):Promise<T>{
   const res=await fetch('/api/v1/'+path,{
     method:body===undefined?'GET':method,
@@ -23,7 +27,7 @@ export async function api<T>(path:string, body?:unknown, method:'POST'|'PUT'='PO
   if(res.status===204) return undefined as T
   const value=await res.json().catch(()=>null)
   if(res.status===401 && path!=='login' && path!=='session') window.dispatchEvent(new Event('expired'))
-  if(!res.ok || !value) throw new Error(value?.message || 'Service unavailable. Please retry.')
+  if(!res.ok || !value) throw new ApiError(value?.message || 'Service unavailable. Please retry.',res.status)
   return value
 }
 
