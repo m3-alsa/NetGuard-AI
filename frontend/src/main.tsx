@@ -7,7 +7,7 @@ import {Drafts} from './Drafts'
 import {Knowledge} from './Knowledge'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { api, Activity, Dialog, Icon, Logo, type Account, type EventRow, type Prefs, type User } from './shared'
+import { api, Activity, Dialog, Icon, type Account, type EventRow, type Prefs, type User } from './shared'
 import { SignIn } from './SignIn'
 import { Accounts } from './Accounts'
 import { Assets } from './Assets'
@@ -18,11 +18,15 @@ import { Services } from './Services'
 import './style.css'
 import './access.css'
 import './workspace.css'
+import {Navigation} from './Navigation'
+import {ActiveWork, Overview} from './Overview'
+import {Integrations} from './Integrations'
+import './dashboard.css'
 
 const cards={
   manager:['Employees','Signed in','Disabled','Service health','Assignments','Clients','Delivery queue','System settings'],
   analyst:['Assigned work','Tasks','In progress','Assets & findings','Evidence','Returned drafts'],
-  reviewer:['Assigned work','Accepted drafts','Returned drafts','Reports in progress','Verification','Conflicts','Report corrections']
+  reviewer:['Assigned work','Accepted drafts','Returned drafts','Reports in progress','Awaiting review','Approved reports','Report corrections']
 }
 const glyphs=['users','user-round','lock-keyhole','activity','folder','files','file-text','database']
 function localDate(d:Date){
@@ -38,7 +42,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   const [selectedTask,selectTask]=useState('')
   const [receipts,setReceipts]=useState<Receipt[]>([])
   const [source,focusSource]=useState('')
-  const pages=[...(manager?['Overview','Employees','Service health','Clients','Engagements']:['Overview','Activity','Engagements',...(analyst?['My operations']:[])]),'Evidence','Assets',...(manager?['Data center','Knowledge','Reports','Report template','Settings','Activity log','API Explorer']:['Drafts'])]
+  const [mobile,menu]=useState(false)
   const [page,setPage]=useState('Overview')
   const [filter,setFilter]=useState('All')
   const [jobs,setJobs]=useState<Engagement[]>([])
@@ -98,6 +102,13 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   }
   const visible=prefs.cards.filter(i=>i<labels.length)
   const counts=[accounts.length,accounts.filter(a=>a.session).length,accounts.filter(a=>!a.active).length]
+  const active=jobs.filter(j=>j.status==='Active')
+  const jCount=(test:(job:Engagement)=>boolean)=>active.filter(test).length
+  const returned=jCount(j=>!!j.draft?.returned)
+  const reportCount=jobs.filter(j=>j.deliveryStatus==='Ready for delivery').length
+  const values=manager?[...counts,'Open →',active.length,clients.length,reportCount,'Open →']:
+    analyst?[active.length,queue.items.length,queue.items.filter(t=>t.status==='Running').length,'Open →',receipts.length,returned]:
+    [active.length,jCount(j=>!!j.draft?.accepted),returned,jCount(j=>!!j.draft?.accepted&&!j.draft.approved),jCount(j=>!!j.draft&&!j.draft.accepted&&!j.draft.returned),jCount(j=>!!j.draft?.approved),jobs.filter(j=>j.deliveryStatus==='Under correction').length]
   const since=new Date()
   since.setHours(0,0,0,0)
   if(period==='Week')since.setDate(since.getDate()-6)
@@ -107,17 +118,11 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   const lower=period==='Custom'?new Date(from+'T00:00:00'):since
   const activity=events.filter(row=>new Date(row.time)>=lower&&new Date(row.time)<until)
   return <div className={'page shell'+(prefs.light?' light':'')+(prefs.collapsed?' collapsed':'')}>
-    <aside>
-      <Logo/><div className="role">{user.role}</div>
-      {pages.map((p,i)=><button key={p} title={p} aria-label={p} className={page===p?'selected':''} onClick={()=>go(p)}>
-        <Icon name={p==='Settings'?'settings-2':p==='Activity log'?'history':p==='API Explorer'?'server':p==='Drafts'||p==='Reports'||p==='Report template'?'file-text':p==='Assets'?'monitor':p==='Knowledge'?'list-checks':p==='Data center'?'database':p==='Evidence'?'archive':['layout-dashboard',manager?'users':'history',manager?'activity':'folder',manager?'files':'list-checks','folder'][i]}/><span>{p}</span></button>)}
-      <div className="spacer"/>
-      <button title="Change password" aria-label="Change password" onClick={change}><Icon name="key-round"/><span>Change password</span></button>
-      <button title="Sign out" aria-label="Sign out" onClick={logout}><Icon name="log-out"/><span>Sign out</span></button>
-    </aside>
+    <Navigation role={user.role} page={page} go={go} change={change} logout={logout} mobile={mobile} close={()=>menu(false)}/>
     <div className="surface">
       <header><nav>
-        <button aria-label="Toggle sidebar" onClick={()=>update({collapsed:!prefs.collapsed})}><Icon name="panel-left"/></button>
+        <button className="openMobile" aria-label="Open navigation" onClick={()=>menu(true)}><Icon name="panel-left"/></button>
+        <button className="openDesktop" aria-label="Toggle sidebar" onClick={()=>update({collapsed:!prefs.collapsed})}><Icon name="panel-left"/></button>
         <span className="cap">{user.role} /</span> <strong>{page}</strong>
         <button className="push" aria-label="Switch theme" onClick={()=>update({light:!prefs.light})}><Icon name={prefs.light?'moon':'sun'}/></button>
         {inbox.bell}
@@ -126,6 +131,7 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
       {error&&<p role="alert">{error}</p>}
       {page==='Service health'?<Services/>:<main>
         {page==='Notifications'?inbox.page:
+         manager&&page==='Tool integrations'?<Integrations/>:
          manager&&page==='Data center'?<DataCenter go={go}/>:
          manager&&page==='Settings'?<SettingsPanel go={go}/>:
          manager&&page==='Activity log'?<Audit go={go}/>:
@@ -138,19 +144,19 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
               <button onClick={refresh}><Icon name="refresh-cw"/>Refresh</button>
             </div>
           </div>
-          {page==='Overview'&&manager&&<button className="dataLink" onClick={()=>go('Data center')}>
-            <Icon name="database"/><span><strong>Data center</strong>Enrichment library, database integrity and offline reports</span><Icon name="arrow-right"/>
-          </button>}
+          {page==='Overview'&&<Overview role={user.role} jobs={jobs} updated={updated} queue={queue} offline={offline} go={go}/>}
           {page==='Overview'&&<div className="cards">
             {visible.map(i=>{
-              const ready=manager?true:analyst?i<5:i===0
-              return <button key={i} disabled={!ready} onClick={()=>manager&&i===7?go('Settings'):manager&&i===6?go('Reports'):analyst&&i===3?go('Assets'):analyst&&i===4?go('Evidence'):analyst&&i>0?go('My operations',i===2?'Running':'All'):!manager||i===4?go('Engagements'):i===5?go('Clients'):i===3?go('Service health'):go('Employees',['All','Signed in','Disabled'][i])}>
+              const target=manager?['Employees','Employees','Employees','Service health','Engagements','Clients','Reports','Settings'][i]:
+                analyst?['Engagements','My operations','My operations','Assets','Evidence','Drafts'][i]:i===0?'Engagements':'Drafts'
+              const initial=manager&&i<3?['All','Signed in','Disabled'][i]:analyst&&i===2?'Running':target==='Engagements'?'Active':'All'
+              return <button key={i} onClick={()=>go(target,initial)}>
                 <Icon name={manager?glyphs[i]:['folder','list-checks','activity','files','database','archive','file-text'][i]}/>
-                {!manager&&i===0?'Assigned work':labels[i]}<strong>{ready?(i===3||manager&&i===7?'Open →':manager&&i===6?jobs.filter(j=>j.deliveryStatus==='Ready for delivery').length:updated?(analyst&&i===4?receipts.length:analyst&&i>0?queue.items.filter(t=>i===1||t.status==='Running').length:!manager||i===4?jobs.filter(j=>j.status!=='Closed').length:i===5?clients.length:counts[i]):'—'):'—'}</strong>
-                <span>{ready?'Live view':'Not connected yet'}</span>
+                {labels[i]}<strong>{updated&&!offline?values[i]:'—'}</strong>
               </button>
             })}
           </div>}
+          {page==='Overview'&&<ActiveWork role={user.role} jobs={jobs} updated={updated} queue={queue} offline={offline} go={go}/>}
           <section className="activity">
             <div className="bar"><h2>Recent account activity</h2>
               <select aria-label="Activity period" value={period} onChange={e=>select(e.target.value)}>

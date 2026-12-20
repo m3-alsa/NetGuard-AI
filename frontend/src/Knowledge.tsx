@@ -116,7 +116,7 @@ export function Knowledge({ openCatalog }: { openCatalog: () => void }) {
             <input
               disabled={busy}
               maxLength={100}
-              value={source}
+              placeholder="Internal review · v2" value={source}
               onChange={(e) => {
                 name(e.target.value)
                 show(undefined)

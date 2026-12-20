@@ -107,7 +107,7 @@ export function Acceptance({
                   Judgment reason
                   <input
                     maxLength={500}
-                    value={choice.reason}
+                    placeholder="State why this decision changed" value={choice.reason}
                     onChange={(e) => update({ reason: e.target.value })}
                   />
                 </label>
@@ -319,7 +319,7 @@ export function Report({
                 <textarea
                   rows={3}
                   maxLength={1600}
-                  value={working.recommendations[key] || ''}
+                  placeholder="Assign an owner and a review date" value={working.recommendations[key] || ''}
                   onChange={(e) => recommendation(key, e.target.value)}
                 />
               </label>
@@ -402,7 +402,7 @@ export function Report({
           {approved && (
             <label>
               Correction reason
-              <input value={reason} onChange={(e) => explain(e.target.value)} maxLength={500} />
+              <input placeholder="Correct the summary after review" value={reason} onChange={(e) => explain(e.target.value)} maxLength={500} />
             </label>
           )}
           <button
@@ -453,7 +453,7 @@ export function Template() {
               <label key={key}>
                 {key[0].toUpperCase() + key.slice(1)}
                 <input
-                  value={brand[key]}
+                  placeholder={({organization:'Northwind University',header:'Assessment report',footer:'Confidential'})[key]} value={brand[key]}
                   maxLength={100}
                   onChange={(e) => set({ ...brand, [key]: e.target.value })}
                 />

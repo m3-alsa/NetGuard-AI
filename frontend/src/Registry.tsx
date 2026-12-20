@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api, Dialog, Icon, type Account } from './shared'
 import './registry.css'
+import {ScopeReview} from './ScopeReview'
 
 export type Client = Record<string, string>
 export type Engagement = {
@@ -59,6 +60,8 @@ const clientLabels: Client = {
   email: 'Email',
   notes: 'Notes',
 }
+const clientExamples:Client={name:'Northwind University',sector:'Education',address:'12 Library Street',contact:'IT office · Weekdays',representative:'Sam Taylor',position:'IT coordinator',phone:'+1 202 555 0142',email:'it@example.org',notes:'Contact before the review'}
+const examples:Client={name:'Campus infrastructure review',reference:'AUTH-2026-014',description:'Annual review of campus services',notes:'Written authorization on file',scope:'10.10.0.0/24',exclusions:'10.10.0.250'}
 const steps = ['Client', 'Contract', 'Scope', 'Team', 'Review']
 const roles = ['analyst', 'reviewer'] as const
 function local(t: string) {
@@ -72,12 +75,14 @@ function date(t: string) {
 
 export function Registry({ initial,reports,drafts,assets,evidence,queue,openTasks,clientPage, manager, jobs, clients, accounts, refresh }: Props) {
   const [query, search] = useState('')
-  const [filter, setFilter] = useState('All')
-  const [selected, pick] = useState(initial==='All'?'':initial)
+  const [filter, setFilter] = useState(initial==='Active'?'Active':'All')
+  const [selected, pick] = useState(initial==='All'||initial==='Active'?'':initial)
   const [profile, open] = useState('')
   const [tab, view] = useState('Overview')
   const [adding, add] = useState(false)
   const [draft, edit] = useState<Partial<Engagement> | null>(null)
+  const [verified,verify]=useState('')
+  const reviewed=!!draft&&verified===JSON.stringify([draft.scope||'',draft.exclusions||''])
   const [step, move] = useState(0)
   const [file, attach] = useState<File>()
   const [role, choose] = useState<(typeof roles)[number]>('analyst')
@@ -167,6 +172,21 @@ export function Registry({ initial,reports,drafts,assets,evidence,queue,openTask
       add(false)
     })
   }
+  function jump(next:number){
+    if(!draft)return
+    fail('')
+    if(next>step){
+      if(!draft.client||!draft.name?.trim()){move(0);fail('Choose a client and enter the engagement name.');return}
+      if(next>1){
+        if(!draft.reference?.trim()||!draft.start||!draft.end){move(1);fail('Enter a contract reference and both authorization times.');return}
+        if(!(new Date(draft.start)<new Date(draft.end))){move(1);fail('Authorization must end after it starts.');return}
+        if(draft.contractStart&&draft.contractEnd&&draft.contractStart>draft.contractEnd){move(1);fail('Check the contract dates.');return}
+      }
+      if(next>2&&!reviewed){move(2);fail('Review the scope and any exclusions.');return}
+      if(next>3&&(!draft.analyst||!draft.reviewer)){move(3);fail('Select the analyst and reviewer.');return}
+    }
+    move(next)
+  }
   function save(approve: boolean) {
     if (!draft) return
     void run(async () => {
@@ -222,6 +242,7 @@ export function Registry({ initial,reports,drafts,assets,evidence,queue,openTask
   function field(k: keyof Engagement, title: string, type = 'text') {
     const props = {
       value: String(draft?.[k] || ''),
+      placeholder:examples[k],
       onChange: (e: { target: { value: string } }) => edit({ ...draft, [k]: e.target.value }),
     }
     return (
@@ -313,7 +334,7 @@ export function Registry({ initial,reports,drafts,assets,evidence,queue,openTask
         ))}
       </div>
       {filter === 'Closed' && <div className="archiveFilters">
-        <label>Archive employee<input type="search" value={employee} onChange={e=>setEmployee(e.target.value)}/></label>
+        <label>Archive employee<input type="search" placeholder="Sam Taylor" value={employee} onChange={e=>setEmployee(e.target.value)}/></label>
         <label>Closed from<input type="date" max={through} value={from} onChange={e=>setFrom(e.target.value)}/></label>
         <label>Closed through<input type="date" min={from} value={through} onChange={e=>setThrough(e.target.value)}/></label>
       </div>}
@@ -397,6 +418,8 @@ export function Registry({ initial,reports,drafts,assets,evidence,queue,openTask
                 {v}
                 <input
                   name={k}
+                  placeholder={clientExamples[k]}
+                  pattern={k==='phone'?String.raw`(?=.*[0-9])[0-9+\(\). #x\-]{3,40}`:k==='email'?'.+@.+[.].+':undefined}
                   required={k === 'name'}
                   type={k === 'email' ? 'email' : 'text'}
                   maxLength={500}
@@ -470,7 +493,7 @@ export function Registry({ initial,reports,drafts,assets,evidence,queue,openTask
                 key={s}
                 disabled={busy}
                 className={i === step ? 'selected' : ''}
-                onClick={() => move(i)}
+                onClick={() => jump(i)}
               >
                 {i + 1} {s}
               </button>
@@ -515,15 +538,18 @@ export function Registry({ initial,reports,drafts,assets,evidence,queue,openTask
                   <input
                     type="file"
                     accept="application/pdf"
-                    onChange={(e) => attach(e.target.files?.[0])}
+                    onChange={e=>{const doc=e.target.files?.[0];fail('')
+                    if(doc&&(!/\.pdf$/i.test(doc.name)||doc.size>5*1024*1024||!doc.size)){attach(undefined);e.target.value='';fail('Choose a nonempty PDF up to 5 MiB.');return}
+                    attach(doc)}}
                   />
                 </label>
               </>
             ) : step === 2 ? (
               <>
-                <p>One IP address or CIDR network per line. Exclusions take priority.</p>
+                <p>One address or CIDR per line. For 10.10.0.1/24, the full network is 10.10.0.0/24. Exclusions always take priority.</p>
                 {field('scope', 'Included scope', 'area')}
                 {field('exclusions', 'Exclusions', 'area')}
+                <ScopeReview scope={draft.scope||''} exclusions={draft.exclusions||''} ready={verify} apply={values=>edit({...draft,...values})}/>
               </>
             ) : step === 3 ? (
               roles.map((r) => (
@@ -546,8 +572,8 @@ export function Registry({ initial,reports,drafts,assets,evidence,queue,openTask
               <button disabled={!draft.client} onClick={() => save(false)}>
                 Save draft
               </button>
-              {step > 0 && <button onClick={() => move(step - 1)}>Back</button>}
-              <button className="primary" onClick={() => (step === 4 ? save(true) : move(step + 1))}>
+              {step > 0 && <button onClick={() => jump(step - 1)}>Back</button>}
+              <button disabled={step===2&&!reviewed} className="primary" onClick={() => (step === 4 ? save(true) : jump(step + 1))}>
                 {step === 4 ? 'Approve' : 'Next'}
               </button>
             </div>
@@ -600,7 +626,7 @@ export function Registry({ initial,reports,drafts,assets,evidence,queue,openTask
                   </label>
                   <label>
                     Reason
-                    <input required name="reason" maxLength={500} />
+                    <input required placeholder="Previous assignee unavailable" name="reason" maxLength={500} />
                   </label>
                   {alert}
                   <button disabled={busy} className="primary">

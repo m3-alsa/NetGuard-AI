@@ -308,15 +308,15 @@ export function Delivery({ initial, refresh }: { initial: string; refresh: () =>
                 )}
                 <label>
                   Delivery method
-                  <input required name="method" maxLength={120} />
+                  <input required placeholder="Secure handover" name="method" maxLength={120} />
                 </label>
                 <label>
                   Recipient
-                  <input required name="recipient" maxLength={160} />
+                  <input required placeholder="Sam Taylor, IT office" name="recipient" maxLength={160} />
                 </label>
                 <label>
                   Notes
-                  <input name="notes" maxLength={500} />
+                  <input placeholder="Receipt filed with the project" name="notes" maxLength={500} />
                 </label>
               </>
             ) : action === 'Request correction' ? (
@@ -324,11 +324,11 @@ export function Delivery({ initial, refresh }: { initial: string; refresh: () =>
                 <p>Request a document update only. The current file stays available until replacement.</p>
                 <label>
                   Correction reason
-                  <input name="reason" required maxLength={500} />
+                  <input placeholder="Correct the report title" name="reason" required maxLength={500} />
                 </label>
                 <label>
                   Details
-                  <input name="details" maxLength={500} />
+                  <input placeholder="Page 2, executive summary" name="details" maxLength={500} />
                 </label>
               </>
             ) : (

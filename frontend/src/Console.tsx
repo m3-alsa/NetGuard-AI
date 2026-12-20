@@ -127,7 +127,7 @@ export function SettingsPanel({ go }: { go: Go }) {
               Value ({group.min}–{group.max})
               <input
                 required
-                type="number"
+                placeholder={String(group.min)} type="number"
                 min={group.min}
                 max={group.max}
                 value={value}
@@ -260,15 +260,15 @@ export function Audit({ go }: { go: Go }) {
         <div className="logFilters">
           <label>
             Employee
-            <input value={actor} onChange={(e) => who(e.target.value)} />
+            <input placeholder="Sam Taylor" value={actor} onChange={(e) => who(e.target.value)} />
           </label>
           <label>
             Engagement code
-            <input value={code} onChange={(e) => job(e.target.value)} />
+            <input placeholder="E0001" value={code} onChange={(e) => job(e.target.value)} />
           </label>
           <label>
             Event type
-            <input value={query} onChange={(e) => search(e.target.value)} />
+            <input placeholder="Session hours" value={query} onChange={(e) => search(e.target.value)} />
           </label>
           <label>
             Local date

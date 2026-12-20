@@ -5,8 +5,8 @@ export type Profile = { revision: number; limit: number; layout: string; groupin
 type Observation = { status: string; family: string; kind: string; services: number; named: number }
 
 // Local aggregate preview. The original file and host identifiers stay out of the database.
-async function readSummary(file: File) {
-  if (file.size > 4 * 1024 * 1024) throw Error('Choose a file up to 4 MiB.')
+async function readSummary(file: File, maxMiB: number) {
+  if (file.size > maxMiB * 1024 * 1024) throw Error('Choose a file up to ' + maxMiB + ' MiB.')
   const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
   // Discard the optional stylesheet instruction before parsing. Never resolve it.
   const source = text.replace(/<\?xml-stylesheet\s[^?]*\?>/gi, '').replace(/<!DOCTYPE\s+nmaprun\s*>/i, '')
@@ -29,7 +29,15 @@ async function readSummary(file: File) {
   })
 }
 
-export function ReportProfile({ profile, saved }: { profile: Profile; saved: (p: Profile) => void }) {
+export function ReportProfile({
+  profile,
+  saved,
+  maxMiB,
+}: {
+  maxMiB: number
+  profile: Profile
+  saved: (p: Profile) => void
+}) {
   const [draft, change] = useState(profile)
   useEffect(() => change(profile), [profile])
   const [records, set] = useState<Observation[]>([])
@@ -50,7 +58,7 @@ export function ReportProfile({ profile, saved }: { profile: Profile; saved: (p:
     if (!file) return
     wait(true)
     try {
-      set(await readSummary(file))
+      set(await readSummary(file, maxMiB))
     } catch (e) {
       fail((e as Error).message)
     } finally {
@@ -77,7 +85,7 @@ export function ReportProfile({ profile, saved }: { profile: Profile; saved: (p:
       <div className="dcBody">
         <label className="dcUpload">
           <Icon name="files" />
-          Saved Nmap XML
+          Saved Nmap XML · {maxMiB} MiB max
           <input type="file" disabled={busy} accept=".xml" onChange={(e) => preview(e.target.files?.[0])} />
         </label>
         <p>Preview aggregate counts in this browser. Saving stores the profile only.</p>

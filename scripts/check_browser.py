@@ -59,6 +59,7 @@ def verify_recovery():
           SELECT count(*) FROM draft_version;
           SELECT count(*) FROM delivery_event;
           SELECT count(*) FROM report_correction;
+          SELECT revision,nmap,nuclei,file_mib FROM reader_settings;
           SELECT count(*) FROM catalog_import;
           SELECT count(*) FROM catalog_change;
           SELECT revision,layout,grouping,host_limit FROM report_preferences;

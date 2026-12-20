@@ -653,7 +653,7 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
             ))}
           <label>
             Decision reason
-            <input value={reason} onChange={(e) => explain(e.target.value)} maxLength={500} />
+            <input placeholder="Verified against the approved inventory" value={reason} onChange={(e) => explain(e.target.value)} maxLength={500} />
           </label>
           {error && <p role="alert">{error}</p>}
           {choice.revision !== data.revision ? (

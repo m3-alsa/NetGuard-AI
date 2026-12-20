@@ -16,6 +16,8 @@ TRY = {
 }
 # Mandatory JSON fields and optional/conditional fields for each write.
 INPUT = {
+    "/engagements/scope-review": ("scope", "exclusions"),
+    "/catalog/readers": ("revision nmap nuclei limit", ""),
     "/catalog/import": ("filename raw source", "token"),
     "/catalog/profile": ("revision layout grouping limit", ""),
     "/login": ("username password", ""),
@@ -60,6 +62,8 @@ INPUT = {
     "/engagements/{eid}/report/correction": ("version working reason", ""),
 }
 OUTPUT = {
+    "/engagements/scope-review": "Proposed authorization boundaries and distinct address counts",
+    "/catalog/readers": "Local file reader preferences and revision",
     "/catalog": "KEV records, import history, database statistics and offline report preferences",
     "/catalog/import": "Preview counts and rows, or confirmed revision",
     "/catalog/profile": "Saved offline report preferences",
@@ -167,7 +171,7 @@ def permission(module, path, method):
 def field(name, path):
     if (
         name in {"version", "edition", "step", "limit"}
-        or (name == "revision" and path == "/catalog/profile")
+        or (name == "revision" and path in ("/catalog/profile", "/catalog/readers"))
         or name == "revision"
         and path.startswith("/settings")
         or name == "value"
@@ -180,7 +184,7 @@ def field(name, path):
             "example": "now",
             "description": "now or a timezone-aware ISO 8601 timestamp",
         }
-    if name in {"light", "collapsed", "confirm"}:
+    if name in {"light", "collapsed", "confirm", "nmap", "nuclei"}:
         return {"type": "boolean", "example": True}
     if name in {"working", "judgments"}:
         return {"type": "object"}

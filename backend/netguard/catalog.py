@@ -53,6 +53,66 @@ def initialize(cur):
         "INSERT INTO report_preferences(singleton) VALUES(true) ON CONFLICT DO NOTHING"
     )
 
+    cur.execute("""CREATE TABLE IF NOT EXISTS reader_settings(
+        singleton boolean PRIMARY KEY CHECK(singleton), revision integer NOT NULL DEFAULT 1,
+        nmap boolean NOT NULL DEFAULT true, nuclei boolean NOT NULL DEFAULT true,
+        file_mib integer NOT NULL DEFAULT 4 CHECK(file_mib BETWEEN 1 AND 4))""")
+    cur.execute(
+        "INSERT INTO reader_settings(singleton) VALUES(true) ON CONFLICT DO NOTHING"
+    )
+
+
+def readers(cur, lock=False):
+    """Get installation preferences for offline file readers only."""
+    cur.execute(
+        "SELECT revision,nmap,nuclei,file_mib FROM reader_settings WHERE singleton"
+        + (" FOR UPDATE" if lock else "")
+    )
+    revision, nmap, nuclei, limit = cur.fetchone()
+    return {"revision": revision, "nmap": nmap, "nuclei": nuclei, "limit": limit}
+
+
+@routes.get("/readers")
+def get_readers():
+    with storage.transaction() as cur:
+        return readers(cur)
+
+
+@routes.put("/readers")
+def update_readers():
+    """Audit atomic settings changes. Do not accept executable paths or command arguments."""
+    body = g.body
+    if (
+        set(body) != {"revision", "nmap", "nuclei", "limit"}
+        or type(body["revision"]) is not int
+        or type(body["limit"]) is not int
+        or not 1 <= body["limit"] <= 4
+        or type(body["nmap"]) is not bool
+        or type(body["nuclei"]) is not bool
+    ):
+        return {"message": "Check the reader settings and file size limit."}, 400
+    with storage.transaction() as cur:
+        if not console.manager_active(cur):
+            return {"message": "Session expired."}, 401
+        before = readers(cur, True)
+        if before["revision"] != body["revision"]:
+            return {"message": "Reader settings changed. Reload and review."}, 409
+        if before == body:
+            return before
+        cur.execute(
+            """UPDATE reader_settings SET revision=revision+1,nmap=%s,nuclei=%s,file_mib=%s
+                     WHERE singleton""",
+            (body["nmap"], body["nuclei"], body["limit"]),
+        )
+        after = readers(cur)
+        console.record(
+            cur,
+            "Report readers",
+            category="System",
+            detail={"before": before, "after": after},
+        )
+        return after
+
 
 def latest(cur):
     """Resolve the last published delta for each ID, including unchanged earlier entries."""
@@ -137,6 +197,13 @@ def integrity():
           UNION ALL SELECT encode(sha256(document),'hex')=digest FROM report WHERE approved IS NOT NULL) AS files""")
         total, invalid, stamp = cur.fetchone()
         return {"total": total, "invalid": invalid, "time": stamp.isoformat()}
+
+
+@routes.get("/profile")
+def read_profile():
+    """Read report preferences without downloading the vulnerability catalog."""
+    with storage.transaction() as cur:
+        return preferences(cur)
 
 
 @routes.put("/profile")

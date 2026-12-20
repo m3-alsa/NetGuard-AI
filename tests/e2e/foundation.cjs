@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict')
-module.exports=async function checkFoundation(p){
+module.exports=async function checkFoundation(p,navigate){
  await p.getByText('All services online').waitFor({timeout:9000});
  const response = p.waitForResponse(r=>r.url().endsWith('/checks') && r.request().method()==='POST');
  await p.getByText('Run check').click();
@@ -18,7 +18,7 @@ module.exports=async function checkFoundation(p){
  await p.setViewportSize({width:375,height:760});
  await p.reload({waitUntil:'networkidle'});
  await p.locator('.page.light').waitFor();
- await p.getByRole('button',{name:'Service health',exact:true}).click();
+ await navigate('Service health');
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  // Simulate a gateway serving a non-API response without generating network errors.
  await p.route('**/api/v1/health',r=>r.fulfill({status:200,contentType:'text/html',body:'offline'}));

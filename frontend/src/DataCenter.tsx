@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, Dialog, Icon } from './shared'
+import type { Readers } from './Integrations'
 import { ReportProfile, type Profile } from './ReportProfile'
 import './data-center.css'
 
@@ -36,7 +37,7 @@ type Preview = {
   revision: number
 }
 type Database = { version: string; size: number; counts: Record<string, number> }
-type Catalog = { items: Entry[]; history: Batch[]; database: Database; profile: Profile }
+type Catalog = { readers: Readers; items: Entry[]; history: Batch[]; database: Database; profile: Profile }
 const fmt = (v: number) => v.toLocaleString('en-US')
 const date = (v: string) => new Date(v).toLocaleString('en-GB')
 const size = 8
@@ -158,6 +159,7 @@ function ImportCsv({ close, saved }: { close: () => void; saved: (text: string) 
           <input
             disabled={busy}
             maxLength={120}
+            placeholder="KEV · December release"
             value={source}
             onChange={(e) => {
               reset()
@@ -494,7 +496,11 @@ export function DataCenter({ go }: { go: (page: string) => void }) {
     wait(true)
     fail('')
     try {
-      set(await api<Catalog>('catalog'))
+      const [catalog, readers] = await Promise.all([
+        api<Omit<Catalog, 'readers'>>('catalog'),
+        api<Readers>('catalog/readers'),
+      ])
+      set({ ...catalog, readers })
     } catch (e) {
       fail((e as Error).message)
     } finally {
@@ -546,15 +552,22 @@ export function DataCenter({ go }: { go: (page: string) => void }) {
         <>
           {tab === tabs[0] && <Records data={data} upload={() => show(true)} />}
           {tab === tabs[1] && <Databases db={data.database} go={go} />}
-          {tab === tabs[2] && (
-            <ReportProfile
-              profile={data.profile}
-              saved={(profile) => {
-                set({ ...data, profile })
-                tell('Report settings saved · v' + profile.revision)
-              }}
-            />
-          )}
+          {tab === tabs[2] &&
+            (!data.readers.nmap ? (
+              <button onClick={() => go('Tool integrations')}>
+                Nmap reader disabled · Manage integrations
+              </button>
+            ) : (
+              <ReportProfile
+                maxMiB={data.readers.limit}
+                key={data.readers.limit}
+                profile={data.profile}
+                saved={(profile) => {
+                  set({ ...data, profile })
+                  tell('Report settings saved · v' + profile.revision)
+                }}
+              />
+            ))}
           {tab === tabs[3] && (
             <section className="dcPanel dcBody">
               <h2>Import history</h2>

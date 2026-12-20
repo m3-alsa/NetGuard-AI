@@ -1,9 +1,10 @@
 """Local engagement registry. No network operations."""
 
 import json
+import re
 from datetime import UTC, datetime
 from io import BytesIO
-from ipaddress import ip_address, ip_network
+from ipaddress import collapse_addresses, ip_address, ip_network
 from uuid import uuid4
 
 from flask import Blueprint, g, request, send_file
@@ -101,6 +102,8 @@ def period(data, at):
 
 def networks(value):
     try:
+        if "%" in value:
+            raise ValueError()
         return [ip_network(line.strip()) for line in value.splitlines() if line.strip()]
     except ValueError:
         raise ValueError(
@@ -132,6 +135,11 @@ def validate(data):
     if data["contractEnd"] and data["contractStart"] > data["contractEnd"]:
         raise ValueError("Check contract dates.")
     data.update(start=start.isoformat(), end=end.isoformat())
+    validate_scope(data)
+
+
+def validate_scope(data):
+    """Check the authorization boundary, independently of drafts and scheduled dates."""
     included = networks(data["scope"])
     excluded = networks(data["exclusions"])
     if not included:
@@ -139,7 +147,6 @@ def validate(data):
     for entry in excluded:
         if not any(entry.version == n.version and entry.subnet_of(n) for n in included):
             raise ValueError("Each exclusion must be inside the scope.")
-    from ipaddress import collapse_addresses
 
     blocked = [
         n
@@ -151,6 +158,49 @@ def validate(data):
         for n in included
     ):
         raise ValueError("Exclusions cover the entire scope.")
+
+    total = sum(
+        n.num_addresses
+        for version in (4, 6)
+        for n in collapse_addresses(x for x in included if x.version == version)
+    )
+    excluded_count = sum(x.num_addresses for x in blocked)
+    # IPv6 counts may exceed a JS safe integer.
+    return {
+        "included": str(total),
+        "excluded": str(excluded_count),
+        "remaining": str(total - excluded_count),
+    }
+
+
+def review_scope(data):
+    """Suggest corrections without changing a draft or authorizing more addresses."""
+    normalized = {}
+    for key in ("scope", "exclusions"):
+        lines = []
+        for number, line in enumerate(data[key].splitlines(), 1):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                if "%" in line:
+                    raise ValueError()
+                address = (
+                    ip_network(line, strict=False) if "/" in line else ip_address(line)
+                )
+            except ValueError:
+                raise ValueError(
+                    f"Invalid {key}, line {number}. Enter one IP or CIDR per line."
+                ) from None
+            lines.append(str(address))
+        normalized[key] = "\n".join(lines)
+    return {**normalized, **validate_scope(normalized)}
+
+
+@routes.post("/engagements/scope-review")
+def scope_review():
+    """Manager-only preview. Approval still requires explicit, aligned network addresses."""
+    return review_scope(clean(g.body, ["scope", "exclusions"]))
 
 
 def event(cur, eid, message):
@@ -230,6 +280,14 @@ def create_client():
     profile = clean(g.body, client_fields)
     if not profile["name"]:
         return invalid("Client name is required.")
+    if profile["email"] and not re.fullmatch(
+        r"[^@\s]+@[^@\s]+\.[^@\s]+", profile["email"]
+    ):
+        return invalid("Enter a valid contact email.")
+    if profile["phone"] and not re.fullmatch(
+        r"(?=.*[0-9])[0-9+(). #x-]{3,40}", profile["phone"]
+    ):
+        return invalid("Enter a phone number, including a country code if needed.")
     cid = uuid4()
     with storage.transaction() as cur:
         cur.execute(
@@ -359,6 +417,8 @@ def save(eid=None, action="draft"):
             if row[1] or action not in ("approve", "draft"):
                 return invalid("Approved scope is locked.", 409)
         data = clean(g.body, fields)
+        if action == "draft" and (data["scope"] or data["exclusions"]):
+            validate_scope(data)
         step = g.body.get("step", 0)
         if type(step) != int or not 0 <= step <= 4:
             return invalid("Invalid step.")

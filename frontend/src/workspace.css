@@ -71,39 +71,3 @@
 .shell .cards button:hover:not(:disabled) {
   box-shadow: 0 5px 16px #164db319;
 }
-.dataLink {
-  background: linear-gradient(110deg, #173f9b, #1c58d1 65%, #3277ee);
-  width: 100%;
-  color: #e0ecff;
-  gap: 16px;
-  margin-bottom: 20px;
-  padding: 19px 24px;
-  text-align: left;
-  font-size: 13px;
-  border-radius: 12px;
-}
-.dataLink:hover {
-  background: #1c4bc0;
-}
-.dataLink i:first-child {
-  width: 27px;
-  height: 27px;
-}
-.dataLink i:last-child {
-  margin-left: auto;
-}
-.dataLink strong {
-  color: white;
-  font-size: 17px;
-  margin-bottom: 4px;
-}
-@media (max-width: 720px) {
-  .shell aside {
-    justify-content: flex-start;
-    overflow-x: auto;
-    overflow-y: hidden;
-  }
-  .shell aside button {
-    flex: none;
-  }
-}

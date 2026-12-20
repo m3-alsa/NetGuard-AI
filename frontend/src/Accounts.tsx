@@ -75,10 +75,10 @@ export function Accounts({jobs,items,me,refresh,initial}:{jobs:Engagement[];item
           <Activity items={tab==='Activity'?events.filter(e=>['signed_in','signed_out','password_changed'].includes(e.event)):events}/>}
       </>:<form onSubmit={submit}>
         {action==='create'?<>
-          <label>Full name<input name="name" required maxLength={80}/></label>
-          <label>Username<input name="username" pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{2,39}" required maxLength={40}/></label>
-          <label>Employee ID<input name="employee" required maxLength={32}/></label>
-          <label>Contact (optional)<input name="contact" maxLength={120}/></label>
+          <label>Full name<input placeholder="Sam Taylor" name="name" required maxLength={80}/></label>
+          <label>Username<input placeholder="sam.taylor" name="username" pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{2,39}" required maxLength={40}/></label>
+          <label>Employee ID<input placeholder="EMP-0042" name="employee" required maxLength={32}/></label>
+          <label>Contact (optional)<input placeholder="sam@example.org" name="contact" maxLength={120}/></label>
         </>:<p>{person?.name} · {person?.username}. This will end any current session.</p>}
         {action==='disable'&&assigned.length>0&&<>{assignments}<label>Replacement<select name="substitute"><option value="">Leave this role vacant</option>{items.filter(a=>a.active&&a.role===person?.role&&a.id!==id).map(a=><option key={a.id} value={a.id}>{a.name} · {a.employee}</option>)}</select></label></>}
         {['create','role'].includes(action)&&<label>Role<select name="role" defaultValue={roles.find(r=>r!==person?.role)}>

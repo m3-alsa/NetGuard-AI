@@ -390,11 +390,11 @@ export function Operations({
             <div className="op-context">
               <label>
                 Task name
-                <input value={name} maxLength={90} onChange={(e) => title(e.target.value)} />
+                <input placeholder="Review inventory records" value={name} maxLength={90} onChange={(e) => title(e.target.value)} />
               </label>
               <label>
                 Description (optional)
-                <input value={description} maxLength={500} onChange={(e) => describe(e.target.value)} />
+                <input placeholder="Compare the latest approved evidence" value={description} maxLength={500} onChange={(e) => describe(e.target.value)} />
               </label>
             </div>
             <div className="builder">
@@ -524,7 +524,7 @@ export function Operations({
           </label>
           <label>
             Explanation
-            <input value={note} maxLength={500} onChange={(e) => explain(e.target.value)} />
+            <input placeholder="Document the reason for this decision" value={note} maxLength={500} onChange={(e) => explain(e.target.value)} />
           </label>
           {alert}
           {current.version !== decision.task.version && <p>Task changed. Reopen the decision.</p>}

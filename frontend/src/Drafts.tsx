@@ -803,7 +803,7 @@ function Workspace(props: Props) {
             <>
               <label>
                 Return reason
-                <input value={reason} maxLength={500} onChange={(e) => explain(e.target.value)} />
+                <input placeholder="Clarify the evidence for the first finding" value={reason} maxLength={500} onChange={(e) => explain(e.target.value)} />
               </label>
               {cases.length > 0 && (
                 <>
@@ -833,7 +833,7 @@ function Workspace(props: Props) {
                         Note {i + 1}
                         <input
                           maxLength={500}
-                          value={n.text}
+                          placeholder="Include the source reference" value={n.text}
                           onChange={(e) =>
                             annotate(notes.map((v, j) => (i === j ? { ...v, text: e.target.value } : v)))
                           }
