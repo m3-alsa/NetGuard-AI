@@ -5,6 +5,9 @@ from io import BytesIO
 from math import cos, sin, tau
 
 from docx import Document
+from docx.enum.table import WD_TABLE_DIRECTION
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 from PIL import Image, ImageDraw, ImageFont
 
@@ -48,6 +51,94 @@ def map_png(inventory):
     out = BytesIO()
     canvas.save(out, format="PNG")
     return out.getvalue()
+
+
+def register_row(table, values, position):
+    """Keep each record together and repeat the first row when Word paginates."""
+    row = table.add_row()
+    props = row._tr.get_or_add_trPr()
+    props.append(OxmlElement("w:cantSplit"))
+    if position == 0:
+        props.append(OxmlElement("w:tblHeader"))
+
+    cells = row.cells
+    for col, (cell, value) in enumerate(zip(cells, values, strict=True)):
+        shade = OxmlElement("w:shd")
+        shade.set(
+            qn("w:fill"),
+            "153756" if not position else ("EAF3FA" if position % 2 else "F6F9FC"),
+        )
+        cell._tc.get_or_add_tcPr().append(shade)
+        paragraph = cell.paragraphs[0]
+        fmt = paragraph.paragraph_format
+        fmt.space_before = Pt(5)
+        fmt.space_after = Pt(5)
+        fmt.line_spacing = 1.05
+        fmt.keep_with_next = position == 0
+        run = paragraph.add_run(value)
+        run.bold = not position or col == 0
+        run.font.size = Pt(10)
+        if not position:
+            run.font.color.rgb = RGBColor.from_string("FFFFFF")
+    return cells
+
+
+def register_table(doc, headings, percentages):
+    """Use the printable width. Long values must wrap without widening the page."""
+    section = doc.sections[-1]
+    width = section.page_width - section.left_margin - section.right_margin
+    table = doc.add_table(rows=0, cols=len(headings))
+    table.autofit = False
+    table.table_direction = WD_TABLE_DIRECTION.LTR
+    for column, percent in zip(table.columns, percentages, strict=True):
+        column.width = round(width * percent / 100)
+    register_row(table, headings, 0)
+    return table
+
+
+def asset_register(doc, assets):
+    """Keep all observed values in their original language and order."""
+    if not assets:
+        doc.add_paragraph("No assets in the accepted draft.")
+        return
+    table = register_table(
+        doc, ("Asset", "Names", "Addresses", "Services"), (12, 29, 30, 29)
+    )
+    for i, (key, asset) in enumerate(assets.items(), 1):
+        values = [
+            "\n".join(asset[field]) or "—"
+            for field in ("names", "addresses", "services")
+        ]
+        register_row(table, [key, *values], i)
+
+
+def evidence_index(doc, receipts):
+    """Keep the receipt ID and attempt even when two original files hash identically."""
+    if not receipts:
+        doc.add_paragraph("No evidence in the accepted draft.")
+        return
+    table = register_table(doc, ("Evidence ID", "Source and integrity"), (23, 77))
+    for i, r in enumerate(receipts, 1):
+        first, details = register_row(table, (r["number"], r["filename"]), i)
+        origin = first.paragraphs[0].add_run(
+            f"\nT{r['taskNumber']} / O{r['operation']}\nAttempt {r['attempt']}"
+        )
+        origin.font.size = Pt(9)
+        paragraph = details.paragraphs[0]
+        paragraph.runs[0].bold = True
+        status = paragraph.add_run(f"   /   Original: {r['original']}")
+        status.font.size = Pt(10)
+        captured = paragraph.add_run(f"\nCaptured: {r['captured']}")
+        captured.font.size = Pt(9)
+        # No spaces or hyphens inside the digest, so copy/paste preserves all 64 characters.
+        digest = paragraph.add_run("\nSHA-256: " + r["sha256"])
+        digest.font.name = "Consolas"
+        digest.font.size = Pt(8.5)
+        for run in r["runs"]:
+            if run["number"] == r["applied"] and run["status"] == "Partial":
+                note = paragraph.add_run("\nPartial coverage: " + run.get("reason", ""))
+                note.font.size = Pt(10)
+                note.font.color.rgb = RGBColor.from_string("934300")
 
 
 def render(snapshot, number, judgments, working, brand, reviewer):
@@ -105,12 +196,7 @@ def render(snapshot, number, judgments, working, brand, reviewer):
     for warning in snapshot["warnings"]:
         doc.add_paragraph(warning, "List Bullet")
     doc.add_heading("Asset register", 1)
-    for key, asset in inventory["assets"].items():
-        doc.add_paragraph(
-            "   /   ".join(
-                [key, *asset["names"], *asset["addresses"], *asset["services"]]
-            )
-        )
+    asset_register(doc, inventory["assets"])
     if working["map"]:
         doc.add_heading("Verified relationships", 2)
         doc.add_picture(BytesIO(map_png(inventory)), width=Inches(6))
@@ -152,19 +238,15 @@ def render(snapshot, number, judgments, working, brand, reviewer):
                 + ", ".join(f"{s['number']} L{s['line']}" for s in case["sources"])
             )
             if note := working["recommendations"].get(key):
-                doc.add_paragraph("Recommendation:").runs[0].bold = True
-                doc.add_paragraph(note)
+                # Keep the heading and the first words together at page boundaries.
+                recommendation = doc.add_paragraph()
+                recommendation.paragraph_format.widow_control = True
+                recommendation.add_run("Recommendation: ").bold = True
+                recommendation.add_run(note)
     for key in snapshot["observations"].keys() - cases.keys():
         doc.add_paragraph(key + " was previously observed. Resolution is unverified.")
     doc.add_heading("Evidence index", 1)
-    for r in snapshot["receipts"]:
-        doc.add_paragraph(
-            f"{r['number']}   /   {r['filename']}   /   {r['original']}   /   {r['captured']}"
-        )
-        doc.add_paragraph("SHA-256: " + r["sha256"])
-        for run in r["runs"]:
-            if run["number"] == r["applied"] and run["status"] == "Partial":
-                doc.add_paragraph("Partial coverage: " + run.get("reason", ""))
+    evidence_index(doc, snapshot["receipts"])
     output = BytesIO()
     doc.save(output)
     return output.getvalue()

@@ -89,6 +89,29 @@ def test_report_cycle(team, prepared, monkeypatch):
     doc = Document(io.BytesIO(first.data))
     text = " ".join(p.text for p in doc.paragraphs)
     assert "Initial review" in text and suggestion in text and doc.inline_shapes
+    assert any(p.text == "Recommendation: " + suggestion for p in doc.paragraphs)
+    frozen = reviewer.get(drafts + "/" + vid).json
+    assets, receipts = doc.tables
+    assert [c.text for c in assets.rows[0].cells] == [
+        "Asset",
+        "Names",
+        "Addresses",
+        "Services",
+    ]
+    for row, (key, asset) in zip(
+        assets.rows[1:], frozen["inventory"]["assets"].items(), strict=True
+    ):
+        assert [c.text for c in row.cells] == [key] + [
+            "\n".join(asset[field]) or "—"
+            for field in ("names", "addresses", "services")
+        ]
+    for row, receipt in zip(receipts.rows[1:], frozen["receipts"], strict=True):
+        record = "\n".join(cell.text for cell in row.cells)
+        for field in ("number", "filename", "captured", "original", "sha256"):
+            assert receipt[field] in record
+    for case in frozen["inventory"]["cases"].values():
+        for source in case["sources"]:
+            assert f"{source['number']} L{source['line']}" in text
     if os.environ.get("NG_REAL_REHEARSAL") == "1":
         folder = Path(__file__).resolve().parents[2] / "test-results"
         folder.mkdir(exist_ok=True)
