@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Dialog, Icon, api } from './shared'
 import type { Engagement } from './Registry'
+import { countLabel, receiptMatches, citedLine, type ReceiptFilter } from './assessment'
 import './evidence.css'
+import './assessment.css'
 
 export type Receipt = {
   id: string
@@ -111,12 +113,14 @@ function Comparison({ run, previous }: { run: Run; previous?: Run }) {
 }
 
 export function RecordPanel({
+  citation,
   row,
   analyst,
   openTask,
   close,
   refresh,
 }: {
+  citation?: string
   row: Receipt
   analyst: boolean
   openTask: Props['openTask']
@@ -170,6 +174,8 @@ export function RecordPanel({
   const displayed = pending ? latest : applied
   const partial = latest?.status === 'Partial'
   const safe = detail?.original === 'Verified' && row.original === 'Verified'
+  const citedValue =
+    detail && citation ? citedLine(detail.runs, detail.applied, citation, !!safe) : undefined
   const available = analyst && safe && detail?.reading !== 'Reading'
   async function copyHash() {
     try {
@@ -215,6 +221,25 @@ export function RecordPanel({
               </div>
             ))}
           </div>
+          {citation && (
+            <div className="citationFocus">
+              <strong>
+                <Icon name="file-text" />
+                Cited line {citation}
+              </strong>
+              {citedValue !== undefined ? (
+                <>
+                  <span>Applied reading #{detail.applied}</span>
+                  <pre>{citedValue}</pre>
+                </>
+              ) : (
+                <p role="alert">
+                  This line is unavailable in the verified applied reading. Refresh the asset before relying
+                  on it.
+                </p>
+              )}
+            </div>
+          )}
           <div className="evHash">
             <div className="evLine">
               <span>SHA-256 · {row.size} bytes</span>
@@ -343,20 +368,42 @@ export function Evidence({ rows, jobs, analyst, initial, refresh, offline, openT
   const [scope, filter] = useState(initial.startsWith('job:') ? initial.slice(4) : '')
   const [selected, open] = useState(initial === 'All' || initial.startsWith('job:') ? '' : initial)
   const [query, search] = useState('')
-  const [attention, focus] = useState(false)
+  const [mode, focus] = useState<ReceiptFilter>('all')
+  const [reading, setReading] = useState('')
+  const [order, sort] = useState('Newest first')
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
-  const match = rows.filter(
+  const scoped = rows.filter((r) => !scope || r.engagement === scope)
+  const readings = [...new Set([...scoped.map((r) => r.reading), reading].filter(Boolean))].sort()
+  const match = scoped.filter(
     (r) =>
-      (!scope || r.engagement === scope) &&
-      [r.number, r.source, r.filename, r.taskName, origin(r)]
+      (!reading || reading === r.reading) &&
+      [r.number, r.source, r.filename, r.taskName, r.sha256, origin(r)]
         .join(' ')
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   )
-  const issues = match.filter((r) => r.attention)
-  const visible = attention ? issues : match
-  const canEdit = (r: Receipt) => analyst && jobs.some(j=>j.id===r.engagement && j.status==='Active')
+  const options: [ReceiptFilter, string, string][] = [
+    ['all', 'All', 'archive'],
+    ['attention', analyst ? 'Needs my attention' : 'Needs attention', 'circle-alert'],
+    ['applied', 'Applied & verified', 'shield-check'],
+    ['integrity', 'Integrity issues', 'lock-keyhole'],
+  ]
+  const visible = match
+    .filter((r) => receiptMatches(r, mode))
+    .sort((a, b) => {
+      if (order === 'Largest first') return b.size - a.size
+      const delta = Date.parse(b.captured) - Date.parse(a.captured)
+      return order === 'Newest first' ? delta : -delta
+    })
+  function reset() {
+    setReading('')
+    focus('all')
+    search('')
+    sort('Newest first')
+  }
+  const canEdit = (r: Receipt) =>
+    analyst && jobs.some((j) => j.id === r.engagement && j.status === 'Active')
   const chosen = rows.find((r) => r.id === selected)
   async function prepare(r: Receipt) {
     wait(true)
@@ -375,36 +422,43 @@ export function Evidence({ rows, jobs, analyst, initial, refresh, offline, openT
       <div className="heading">
         <div>
           <h1>Evidence</h1>
-          <p>Local sample outputs · Newest first</p>
+          <p>
+            Local sample outputs · {countLabel(scoped.length, 'record')} ·{' '}
+            {scoped.reduce((sum, row) => sum + row.size, 0).toLocaleString('en-US')} bytes
+          </p>
         </div>
-        <button onClick={refresh}>
-          <Icon name="refresh-cw" />
-          Refresh
-        </button>
+        <div className="tools">
+          <select
+            aria-label="Filter evidence by engagement"
+            value={scope}
+            onChange={(e) => {
+              filter(e.target.value)
+              reset()
+            }}
+          >
+            <option value="">All engagements</option>
+            {jobs
+              .filter((j) => j.status === 'Active' || j.status === 'Closed')
+              .map((j) => (
+                <option key={j.id} value={j.id}>
+                  {j.code} · {j.name}
+                </option>
+              ))}
+          </select>
+          <button onClick={refresh}>
+            <Icon name="refresh-cw" />
+            Refresh
+          </button>
+        </div>
       </div>
-      <div className="evLine">
-        <div className="filters">
-          <button className={!attention ? 'selected' : ''} onClick={() => focus(false)}>
-            All <b>{match.length}</b>
+      <div className="assessmentSummary evidenceSummary">
+        {options.map(([key, title, icon]) => (
+          <button key={key} aria-pressed={mode === key} onClick={() => focus(key)}>
+            <Icon name={icon} />
+            <span>{title}</span>
+            <b>{match.filter((r) => receiptMatches(r, key)).length}</b>
           </button>
-          <button className={attention ? 'selected' : ''} onClick={() => focus(true)}>
-            {analyst ? 'Needs my attention' : 'Needs attention'} <b>{issues.length}</b>
-          </button>
-        </div>
-        <select
-          aria-label="Filter evidence by engagement"
-          value={scope}
-          onChange={(e) => filter(e.target.value)}
-        >
-          <option value="">All engagements</option>
-          {jobs
-            .filter((j) => j.status === 'Active' || j.status === 'Closed')
-            .map((j) => (
-              <option key={j.id} value={j.id}>
-                {j.code} · {j.name}
-              </option>
-            ))}
-        </select>
+        ))}
       </div>
       {error && <p role="alert">{error}</p>}
       <section className="evPanel">
@@ -412,11 +466,36 @@ export function Evidence({ rows, jobs, analyst, initial, refresh, offline, openT
           <input
             aria-label="Search evidence"
             type="search"
-            placeholder="Search evidence, tasks or profiles"
+            placeholder="ID, task, filename or SHA-256"
             value={query}
             onChange={(e) => search(e.target.value)}
           />
-          <span>{visible.length} records</span>
+          <div className="tools evidenceTools">
+            <select
+              aria-label="Filter reading"
+              value={reading}
+              onChange={(e) => setReading(e.target.value)}
+            >
+              <option value="">All readings</option>
+              {readings.map((v) => (
+                <option key={v} value={v}>
+                  {v} only
+                </option>
+              ))}
+            </select>
+            <select aria-label="Evidence order" value={order} onChange={(e) => sort(e.target.value)}>
+              {['Newest first', 'Oldest first', 'Largest first'].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+            <button
+              onClick={reset}
+              disabled={!query && !reading && mode === 'all' && order === 'Newest first'}
+            >
+              Clear filters
+            </button>
+          </div>
+          <span role="status">{countLabel(visible.length, 'record')}</span>
         </div>
         <div className="evTable">
           <table>
@@ -444,7 +523,14 @@ export function Evidence({ rows, jobs, analyst, initial, refresh, offline, openT
                   </td>
                   <td>
                     {r.source}
-                    <small>{origin(r)}</small>
+                    {canEdit(r) ? (
+                      <button className="receiptLink originLink" onClick={() => openTask(r)}>
+                        {origin(r)}
+                        <Icon name="arrow-right" />
+                      </button>
+                    ) : (
+                      <small>{origin(r)}</small>
+                    )}
                   </td>
                   <td data-column="Original">
                     <State value={r.original} />
@@ -463,7 +549,8 @@ export function Evidence({ rows, jobs, analyst, initial, refresh, offline, openT
                     {r.applied && <small>Applied #{r.applied}</small>}
                   </td>
                   <td data-column="SHA-256">
-                    <code>{r.sha256.slice(0, 10)}…</code>
+                    <code title={r.sha256}>{r.sha256.slice(0, 10)}…</code>
+                    <small>{r.size.toLocaleString('en-US')} bytes</small>
                   </td>
                 </tr>
               ))}

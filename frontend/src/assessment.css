@@ -1,0 +1,519 @@
+.assessmentSummary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  font-size: 12px;
+  margin: 0 0 21px;
+}
+.assessmentSummary > div,
+.assessmentSummary > button {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: center;
+  text-align: left;
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  color: var(--muted);
+  position: relative;
+}
+.assessmentSummary > * > i {
+  grid-row: span 2;
+  justify-self: center;
+  width: 19px;
+  height: 19px;
+  color: var(--metric, var(--accent));
+}
+.assessmentSummary > *:before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--metric, var(--accent)) 12%, transparent);
+}
+.assessmentSummary b {
+  font-size: 23px;
+  line-height: 1.15;
+  color: var(--text);
+  font-weight: 650;
+}
+.assessmentSummary > div:nth-child(2) {
+  --metric: #9878e7;
+}
+.assessmentSummary > div:nth-child(3),
+.assessmentSummary > button:nth-child(3) {
+  --metric: var(--ok);
+}
+.assessmentSummary > div:nth-child(4),
+.assessmentSummary > button:nth-child(2) {
+  --metric: var(--warn);
+}
+.assessmentSummary > div:nth-child(5),
+.assessmentSummary > button:nth-child(4) {
+  --metric: #e56572;
+}
+.evidenceSummary {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.evidenceSummary button:hover,
+.evidenceSummary button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--wash);
+  color: var(--text);
+}
+.inventory .inventoryTabs {
+  gap: 18px;
+  padding: 0;
+  margin: 0 0 18px;
+}
+.inventoryTabs button:not(:last-child) {
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  font-weight: 600;
+}
+.inventoryTabs button.selected[aria-pressed='true'] {
+  background: none;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.inventoryTabs button:last-child {
+  margin-left: auto;
+}
+.assetWorkspace .ibox {
+  min-width: 0;
+}
+.assetDetailTitle,
+.graphHeader,
+.graphTools,
+.graphTools > div,
+.linkLegend,
+.caseFilters,
+.caseGroup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.graphHeader,
+.assetDetailTitle,
+.graphTools {
+  justify-content: space-between;
+}
+.inventory :is(.graphHeader, .assetDetailTitle) h2 {
+  margin: 0;
+}
+.assetDetailTitle button,
+.graphHeader button,
+.graphTools button,
+.caseFilters button,
+.evidenceTools button {
+  font-size: 12px;
+  font-weight: 550;
+  border-color: var(--line);
+  padding: 9px;
+}
+.graphTools {
+  margin: 14px 0;
+}
+.graphTools > div {
+  gap: 4px;
+}
+.graphTools button[aria-pressed='true'],
+.assetDetailTitle button[aria-pressed='true'],
+.graphHeader button[aria-pressed='true'] {
+  background: var(--wash);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.graphCanvas {
+  position: relative;
+  overflow: auto;
+  max-height: 490px;
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse at center, transparent 0%, var(--bg) 95%),
+    radial-gradient(circle, var(--line) 1.15px, transparent 1.2px) center/15px 15px,
+    var(--bg);
+  border: 1px solid var(--line);
+  scrollbar-width: thin;
+  overscroll-behavior-inline: contain;
+}
+.graphCanvas:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.graphSize {
+  margin: auto;
+  position: relative;
+  overflow: hidden;
+}
+.graphPlot {
+  position: absolute;
+  transform-origin: 0 0;
+}
+.graphPlot svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.graphPlot line {
+  stroke: var(--accent);
+  stroke-width: 2;
+  opacity: 0.65;
+}
+.graphPlot line.highlight {
+  stroke-width: 3;
+  opacity: 1;
+  stroke: var(--ok);
+}
+.graphPin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.graphNode {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 140px;
+  height: 100px;
+  padding: 8px 6px;
+  border-radius: 13px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 16px #06142d15;
+}
+.graphNode .glyph {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--wash);
+  color: var(--accent);
+}
+.graphNode .glyph i {
+  width: 20px;
+  height: 20px;
+}
+.graphNode strong {
+  max-width: 122px;
+  overflow: hidden;
+  white-space: nowrap;
+  display: block;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.graphNode > span:last-child {
+  font-size: 10px;
+  color: var(--muted);
+}
+.graphNode[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.graphNode[aria-pressed='true'] .glyph {
+  background: #205ede;
+  color: white;
+}
+.contextNode {
+  border-style: dashed;
+}
+.linkLegend {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 13px;
+}
+.linkLegend span {
+  width: 18px;
+  height: 2px;
+  background: var(--accent);
+}
+.inventory .edge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  background: var(--bg);
+  margin-top: 9px;
+  gap: 8px;
+  border-radius: 8px;
+}
+.inventory .edge .cites {
+  margin: 0;
+}
+.inventory .edge b {
+  font-size: 13px;
+}
+.inventory .cites button {
+  display: inline-flex;
+  background: var(--wash);
+  font-size: 11px;
+  padding: 5px 8px;
+  margin: 3px 0;
+}
+.inventory .cites button:hover,
+.inventory .textLink:hover {
+  text-decoration: underline;
+}
+.unlinked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 4px;
+}
+.unlinked .graphNode:not([aria-pressed='true']) {
+  border-style: dashed;
+}
+.inventoryGrid.assetWorkspace:has(.wideGraph),
+.inventoryGrid.assetWorkspace.detailExpanded {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.inventoryGrid.assetWorkspace.detailExpanded section:first-child {
+  display: none;
+}
+.inventoryGrid.assetWorkspace:has(.wideGraph) > .assetDetail {
+  display: none;
+}
+.assetDetail .assetDetailTitle {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.assetDetail h3 {
+  font-size: 15px;
+}
+.inventory .assetServices :is(td, th) {
+  white-space: normal;
+  vertical-align: top;
+  font-size: 12px;
+  padding: 10px;
+}
+.inventory .assetServices td:first-child {
+  width: 30%;
+}
+.assetServices td > div + div {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.fieldValue {
+  padding-top: 6px;
+}
+.incomplete {
+  border-left: 3px solid var(--warn);
+  background: var(--bg);
+  padding: 11px;
+  color: var(--warn);
+  font-size: 13px;
+}
+.caseGroup {
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+  font-size: 13px;
+}
+.caseFilters {
+  margin: 15px 0;
+}
+.caseFilters select,
+.evidence .evidenceTools select {
+  font-size: 13px;
+  padding: 10px;
+  border-color: var(--line);
+}
+.caseList {
+  margin-top: 14px;
+}
+.caseList .textLink {
+  font-weight: 600;
+  font-size: 13px;
+  text-align: left;
+}
+.inventory .caseList th,
+.inventory .caseList td {
+  font-size: 13px;
+  padding: 11px 13px;
+}
+.caseList .warning {
+  display: block;
+  font-size: 12px;
+}
+.caseList .selected {
+  color: var(--text);
+}
+.inventory .caseDetail {
+  border-left: 4px solid var(--level, var(--accent));
+}
+.evidence .tools {
+  max-width: 100%;
+}
+.evidence .originLink {
+  display: flex;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.evidence .originLink:hover {
+  color: var(--accent);
+}
+.evidence .originLink i {
+  height: 13px;
+  width: 13px;
+}
+.evidence .evPanel .bar {
+  padding: 15px 18px;
+}
+.evidence .evTable tr:hover {
+  background: var(--wash);
+}
+.evidence .evTable th {
+  background: var(--bg);
+}
+.evidence .evTable code {
+  color: var(--muted);
+}
+.evidence .citationFocus {
+  padding: 14px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  margin: 16px 0;
+  background: var(--wash);
+}
+.citationFocus strong {
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+.citationFocus span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.citationFocus pre {
+  margin-bottom: 0;
+  max-height: 140px;
+  overflow: auto;
+  font:
+    12px/1.7 Mono,
+    monospace;
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1120px) {
+  .assessmentSummary > div,
+  .assessmentSummary > button {
+    grid-template-columns: 1fr;
+    padding: 12px;
+    align-content: start;
+  }
+  .assessmentSummary > *:before {
+    display: none;
+  }
+  .assessmentSummary > * > i {
+    grid-row: auto;
+    justify-self: start;
+    margin-bottom: 5px;
+  }
+}
+@media (max-width: 760px) {
+  .assessmentSummary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .evidenceSummary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .inventory .inventoryTabs {
+    gap: 10px;
+    font-size: 13px;
+  }
+  .evidence .evPanel .bar {
+    padding: 12px;
+  }
+  .evidence .evPanel .bar input {
+    width: 100%;
+  }
+  .evidence .evTable tr {
+    gap: 12px 8px;
+  }
+  .evidence .heading {
+    flex-wrap: wrap;
+  }
+  .evidence .tools select {
+    max-width: 100%;
+  }
+  .caseFilters select {
+    flex: 1 1 125px;
+    min-width: 0;
+  }
+  .graphTools > div {
+    gap: 2px;
+  }
+  .graphTools button {
+    padding: 8px;
+  }
+}
+
+/* Severity labels adapted from Nuclei-Control-Panel, see THIRD-PARTY.md. */
+.casePill {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+}
+.casePill.critical {
+  background: rgba(239, 68, 68, 0.15);
+  color: #ef4444;
+}
+.casePill.high {
+  background: rgba(249, 115, 22, 0.16);
+  color: #f97316;
+}
+.casePill.medium {
+  background: rgba(245, 158, 11, 0.16);
+  color: #f59e0b;
+}
+.casePill.low {
+  background: rgba(34, 211, 238, 0.14);
+  color: #22d3ee;
+}
+
+.casePill.unknown,
+.casePill.informational {
+  background: var(--wash);
+  color: var(--muted);
+}
+.casePill.low {
+  color: var(--accent);
+}
+.casePill.medium {
+  color: var(--warn);
+}
+.casePill.critical {
+  color: #ff7a86;
+}
+.casePill.high {
+  color: #ff9b50;
+}
+.light .casePill.critical {
+  color: #ae2632;
+}
+.light .casePill.high {
+  color: #9c4600;
+}
+.caseDetail.critical {
+  --level: #e15161;
+}
+.caseDetail.high {
+  --level: #f29042;
+}
+.caseDetail.medium {
+  --level: #dfa137;
+}

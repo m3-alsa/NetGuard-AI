@@ -3,7 +3,10 @@ import { api, Dialog, Icon } from './shared'
 import { RecordPanel, type Receipt } from './Evidence'
 import type { Engagement } from './Registry'
 import type { Reference } from './Knowledge'
+import { countLabel, caseMatches, emptyFilters, type CaseFilters } from './assessment'
+import { RelationshipMap } from './RelationshipMap'
 import './assets.css'
+import './assessment.css'
 
 type Source = { id: string; number: string; line: string; verified: boolean }
 type Asset = {
@@ -124,10 +127,15 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
   const [tab, view] = useState(target?.tab || 'Table')
   const [selected, pick] = useState(target?.asset || '')
   const [query, search] = useState('')
-  const [assetFilter, filter] = useState(target?.tab === 'Findings' ? target.asset : '')
+  const [filters, filter] = useState<CaseFilters>({
+    ...emptyFilters,
+    asset: target?.tab === 'Findings' ? target.asset : '',
+  })
+  const [selectedCase, showCase] = useState('')
+  const [expanded, expand] = useState(false)
   const [status, group] = useState(target?.status || 'Confirmed')
   const [error, fail] = useState('')
-  const [source, inspect] = useState<Receipt>()
+  const [source, inspect] = useState<{ row: Receipt; line: string }>()
   const [choice, decide] = useState<{ target: string; mode: string; value: string; revision: string }>()
   const [reason, explain] = useState('')
   const [busy, wait] = useState(false)
@@ -163,7 +171,10 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
   }, [path])
   async function evidence(s: Source) {
     try {
-      inspect(await api<Receipt>('evidence/' + s.id))
+      const row =
+        receipts.find((r) => r.id === s.id && r.engagement === id) ??
+        (await api<Receipt>('evidence/' + s.id))
+      if (row.engagement === id) inspect({ row, line: s.line })
     } catch (e) {
       fail((e as Error).message)
       void load()
@@ -175,6 +186,7 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
         {list.map((s) => (
           <button
             key={s.id + ':' + s.line}
+            title={'Open ' + s.number + ', line ' + s.line}
             className={s.verified ? '' : 'warning'}
             onClick={() => evidence(s)}
           >
@@ -222,7 +234,6 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
       </div>
     )
   }
-  const active = data.assets[selected] || assets[0]
   const fields = Object.entries(data.fields)
     .filter(([, f]) => Object.keys(f.options).length > 1 || f.reopened)
     .sort(
@@ -230,12 +241,34 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
     )
   const matches = (...s: string[]) => s.join(' ').toLowerCase().includes(query.trim().toLowerCase())
   const visible = assets.filter((a) => matches(a.id, ...a.names, ...a.addresses))
-  const cases = findings.filter(
-    ([, c]) =>
-      c.status === status &&
-      (!assetFilter || c.asset === assetFilter) &&
-      matches(c.asset, c.definition, c.service || 'Unspecified', c.severity || 'Unknown'),
+  const active = visible.find((a) => a.id === selected) || visible[0]
+  const filtered = findings.filter(
+    ([key, c]) =>
+      caseMatches(c, filters) &&
+      matches(
+        key,
+        c.asset,
+        ...(data.assets[c.asset]?.names || []),
+        c.definition,
+        c.service || 'Unspecified',
+        c.severity || 'Unknown',
+      ),
   )
+  const cases = filtered.filter(([, c]) => c.status === status)
+  const currentCase = cases.find(([key]) => key === selectedCase) || cases[0]
+  const optionLists: [keyof CaseFilters, string, string[]][] = [
+    ['asset', 'asset', assets.map((a) => a.id)],
+    ['definition', 'definition', findings.map(([, c]) => c.definition)],
+    ['service', 'service', findings.map(([, c]) => c.service || 'Unspecified')],
+    ['severity', 'severity', findings.map(([, c]) => c.severity || 'Unknown')],
+    [
+      'priority',
+      'priority',
+      findings
+        .filter(([, c]) => c.status === 'Confirmed')
+        .map(([, c]) => c.analysis.priority || 'Unassigned'),
+    ],
+  ]
   function begin(target: string, mode: string, value = '') {
     explain('')
     fail('')
@@ -249,6 +282,12 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
       const next = await api<Model>(path, { ...choice, reason })
       seq.current++
       set(next)
+      // Follow the reviewed case when a decision changes its active filter.
+      if (choice.mode === 'link' || choice.mode === 'confirm') {
+        showCase(choice.target)
+        if (choice.mode === 'link' && filters.service) filter({ ...filters, service: choice.value })
+        if (choice.mode === 'confirm') group('Confirmed')
+      }
       decide(undefined)
     } catch (e) {
       await load()
@@ -260,8 +299,11 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
   function change(t: string) {
     view(t)
     focus('')
-    search('')
-    filter('')
+    if (!(['Map', 'Table'].includes(tab) && ['Map', 'Table'].includes(t))) search('')
+    filter(emptyFilters)
+    showCase('')
+    analyze('')
+    expand(false)
     fail('')
   }
   function field(key: string) {
@@ -284,8 +326,11 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
           </button>
         )}
         {Object.entries(f.options).map(([v, list]) => (
-          <div key={v}>
-            {v}
+          <div key={v} className="fieldValue">
+            <span className={list.some((s) => s.verified) ? '' : 'warning'}>
+              {v}
+              {!list.some((s) => s.verified) && ' · Unverified'}
+            </span>
             {sources(list)}
           </div>
         ))}
@@ -294,7 +339,11 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
   }
   function node(a: Asset) {
     return (
-      <button className={active.id === a.id ? 'node selected' : 'node'} onClick={() => pick(a.id)}>
+      <button
+        aria-pressed={active.id === a.id}
+        className={active.id === a.id ? 'node selected' : 'node'}
+        onClick={() => pick(a.id)}
+      >
         <Icon name="database" />
         {a.id} · {title(a)}
       </button>
@@ -302,9 +351,29 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
   }
   return (
     <>
-      <div className="tabs">
+      <div className="assessmentSummary">
+        {[
+          ['monitor', 'Assets', assets.length],
+          ['server', 'Services', assets.reduce((n, a) => n + a.services.length, 0)],
+          ['shield-check', 'Confirmed cases', findings.filter(([, c]) => c.status === 'Confirmed').length],
+          ['clock', 'Potential cases', findings.filter(([, c]) => c.status === 'Potential').length],
+          ['circle-alert', 'Open conflicts', fields.filter(([, f]) => !f.choice).length],
+        ].map(([icon, name, n]) => (
+          <div key={name}>
+            <Icon name={String(icon)} />
+            <span>{name}</span>
+            <b>{n}</b>
+          </div>
+        ))}
+      </div>
+      <div className="tabs inventoryTabs">
         {['Table', 'Map', 'Findings', 'Conflicts'].map((t) => (
-          <button className={tab === t ? 'selected' : ''} key={t} onClick={() => change(t)}>
+          <button
+            aria-pressed={tab === t}
+            className={tab === t ? 'selected' : ''}
+            key={t}
+            onClick={() => change(t)}
+          >
             {t}{' '}
             {t === 'Findings'
               ? findings.length
@@ -340,7 +409,7 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
             />
           )}
           {(tab === 'Table' || tab === 'Map') && (
-            <div className="inventoryGrid">
+            <div className={'inventoryGrid assetWorkspace' + (expanded && active ? ' detailExpanded' : '')}>
               <section className="ibox">
                 {tab === 'Table' ? (
                   <>
@@ -356,7 +425,11 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
                         </thead>
                         <tbody>
                           {visible.map((a) => (
-                            <tr key={a.id} className={active.id === a.id ? 'selected' : ''}>
+                            <tr
+                              key={a.id}
+                              aria-pressed={active.id === a.id}
+                              className={active.id === a.id ? 'selected' : ''}
+                            >
                               <td>{node(a)}</td>
                               <td>{a.addresses.join(', ') || '—'}</td>
                               <td>{a.services.length}</td>
@@ -367,72 +440,105 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
                     </div>
                   </>
                 ) : (
-                  <>
-                    <h2>Verified relationships</h2>
-                    <p>Only links with direct evidence appear here.</p>
-                    {data.links
-                      .filter((e) => e.ends.some((x) => visible.includes(data.assets[x])))
-                      .map((e) => (
-                        <div key={e.ends.join('-')} className="edge">
-                          <div className="pair">
-                            {node(data.assets[e.ends[0]])}
-                            <div className="wire" />
-                            {node(data.assets[e.ends[1]])}
-                          </div>
-                          {sources(e.sources)}
-                        </div>
-                      ))}
-                    {!data.links.length && <p>No verified links</p>}
-                    <h3>Without verified links</h3>
-                    {visible
-                      .filter((a) => data.unlinked.includes(a.id))
-                      .map((a) => (
-                        <div key={a.id}>{node(a)}</div>
-                      ))}
-                  </>
+                  <RelationshipMap
+                    data={data}
+                    selected={active?.id || ''}
+                    select={(id) => {
+                      if (!visible.some((a) => a.id === id)) search('')
+                      pick(id)
+                    }}
+                    visible={visible.map((a) => a.id)}
+                    sources={sources}
+                  />
                 )}
                 {!visible.length && <p>No matching assets.</p>}
               </section>
-              <section className="ibox">
-                <h2>
-                  {active.id} · {title(active)}
-                </h2>
-                {importance(active)}
-                <p>{[...active.names.slice(1), ...active.addresses].join(' · ')}</p>
-                <details>
-                  <summary>Asset sources</summary>
-                  {sources(active.sources)}
-                </details>
-                <h3>Services · {active.services.length}</h3>
-                {active.services.map((key) => (
-                  <div className="service" key={key}>
-                    <strong>{key}</strong>
-                    {field(key + '/service')}
-                    {field(key + '/version')}
-                  </div>
-                ))}
-                {active.incomplete.map((o) => (
-                  <div key={o.source.id + o.source.line}>
-                    Incomplete · Port {o.port}, protocol unknown{sources([o.source])}
-                  </div>
-                ))}
-                <h3>Findings</h3>
-                {findings
-                  .filter(([, c]) => c.asset === active.id)
-                  .map(([k, c]) => (
-                    <button
-                      key={k}
-                      className="textLink"
-                      onClick={() => {
-                        change('Findings')
-                        filter(c.asset)
-                        group(c.status)
-                      }}
-                    >
-                      {c.definition} · {c.service || 'Unspecified service'}
+              {active && (
+                <section className="ibox assetDetail">
+                  <div className="assetDetailTitle">
+                    <h2>
+                      {active.id} · {title(active)}
+                    </h2>
+                    <button aria-pressed={expanded} onClick={() => expand(!expanded)}>
+                      {expanded ? 'Split view' : 'Expand details'}
                     </button>
+                  </div>
+                  <p>
+                    {[...active.names.slice(1), ...active.addresses].join(' · ') ||
+                      'No additional verified identifiers'}
+                  </p>
+                  <details>
+                    <summary>
+                      Asset sources · {countLabel(new Set(active.sources.map((s) => s.id)).size, 'record')}
+                    </summary>
+                    {sources(active.sources)}
+                  </details>
+                  {importance(active)}
+                  <h3>Services · {active.services.length}</h3>
+                  {active.services.length > 0 && (
+                    <div className="scroll">
+                      <table className="assetServices">
+                        <thead>
+                          <tr>
+                            <th>Protocol / port</th>
+                            <th>Observed values and sources</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {active.services.map((key) => (
+                            <tr key={key}>
+                              <td>
+                                <code>{key.split('/').slice(1).join(' / ')}</code>
+                              </td>
+                              <td>
+                                {field(key + '/service')}
+                                {field(key + '/version')}
+                                {!data.fields[key + '/service'] &&
+                                  !data.fields[key + '/version'] &&
+                                  'No service label'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  {!!active.incomplete.length && <h3>Incomplete observations</h3>}
+                  {active.incomplete.map((o) => (
+                    <div key={o.source.id + o.source.line} className="incomplete">
+                      Incomplete · Port {o.port}, protocol unknown{sources([o.source])}
+                    </div>
                   ))}
-              </section>
+                  <h3>Findings</h3>
+                  {!findings.some(([, c]) => c.asset === active.id) && (
+                    <p>No cases in the applied records.</p>
+                  )}
+                  {[
+                    ...new Set(findings.filter(([, c]) => c.asset === active.id).map(([, c]) => c.service)),
+                  ].map((service) => (
+                    <div key={service} className="caseGroup">
+                      <b>{service || 'Unspecified service'}</b>
+                      {findings
+                        .filter(([, c]) => c.asset === active.id && c.service === service)
+                        .map(([key, c]) => (
+                          <button
+                            key={key}
+                            className="textLink"
+                            onClick={() => {
+                              change('Findings')
+                              filter({ ...emptyFilters, asset: c.asset })
+                              group(c.status)
+                              showCase(key)
+                              pick(c.asset)
+                            }}
+                          >
+                            {c.definition} · {c.status} <Icon name="arrow-right" />
+                          </button>
+                        ))}
+                    </div>
+                  ))}
+                </section>
+              )}
             </div>
           )}
           {tab === 'Findings' && (
@@ -446,123 +552,219 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
                     <span>v{kb.latest} available</span>
                   ))}
                 {['Confirmed', 'Potential'].map((s) => (
-                  <button key={s} className={s === status ? 'selected' : ''} onClick={() => group(s)}>
-                    {s} {findings.filter(([, c]) => c.status === s).length}
+                  <button
+                    key={s}
+                    className={s === status ? 'selected' : ''}
+                    aria-pressed={s === status}
+                    onClick={() => {
+                      group(s)
+                      analyze('')
+                      filter({ ...filters, priority: '' })
+                    }}
+                  >
+                    {s} {filtered.filter(([, c]) => c.status === s).length}
                   </button>
                 ))}
-                <select
-                  aria-label="Filter by asset"
-                  value={assetFilter}
-                  onChange={(e) => filter(e.target.value)}
-                >
-                  <option value="">All assets</option>
-                  {assets.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {title(a)}
-                    </option>
-                  ))}
-                </select>
               </div>
-              <p>
-                {new Set(cases.map(([, c]) => c.definition)).size} definitions · {cases.length} cases ·{' '}
-                {new Set(cases.map(([, c]) => c.asset)).size} assets
+              <div className="caseFilters">
+                {optionLists
+                  .filter(([key]) => key !== 'priority' || status === 'Confirmed')
+                  .map(([key, label, options]) => (
+                    <select
+                      key={key}
+                      aria-label={'Filter by ' + label}
+                      value={filters[key]}
+                      onChange={(e) => filter({ ...filters, [key]: e.target.value })}
+                    >
+                      <option value="">
+                        {label === 'asset'
+                          ? 'All assets'
+                          : label === 'definition'
+                            ? 'All definitions'
+                            : label === 'service'
+                              ? 'All services'
+                              : label === 'severity'
+                                ? 'Any severity'
+                                : 'Any priority'}
+                      </option>
+                      {[...new Set([...options, filters[key]].filter(Boolean))].sort().map((v) => (
+                        <option key={v} value={v}>
+                          {key === 'asset' && data.assets[v] ? title(data.assets[v]) : v}
+                        </option>
+                      ))}
+                    </select>
+                  ))}
+                <button
+                  onClick={() => {
+                    filter(emptyFilters)
+                    search('')
+                  }}
+                >
+                  Clear filters
+                </button>
+              </div>
+              <p role="status">
+                {countLabel(new Set(cases.map(([, c]) => c.definition)).size, 'definition')} ·{' '}
+                {countLabel(cases.length, 'case')} ·{' '}
+                {countLabel(new Set(cases.map(([, c]) => c.asset)).size, 'asset')}
               </p>
-              {cases.map(([k, c]) => (
-                <section key={k} className="ibox">
-                  <h2>
-                    {c.asset} · {c.definition}
-                  </h2>
-                  <p>
-                    {c.service || 'Unspecified service'} · Severity {c.severity || 'Unknown'}
-                    {status === 'Confirmed' ? ' · Priority ' + (c.analysis.priority || 'not assigned') : ''}
-                  </p>
-                  <div className="filters">
-                    <button className={analysis !== k ? 'selected' : ''} onClick={() => analyze('')}>
-                      Evidence & decisions
-                    </button>
-                    <button className={analysis === k ? 'selected' : ''} onClick={() => analyze(k)}>
-                      Analysis
-                    </button>
-                  </div>
-                  {analysis === k ? (
-                    <>
-                      <h3>{c.blocked ? 'Source integrity blocked' : c.status}</h3>
-                      <p>
-                        {c.status === 'Potential'
-                          ? c.missing || 'Human verification needed'
-                          : c.history.some((h) => h.mode === 'confirm')
-                            ? 'Confirmed by analyst'
-                            : 'Confirmed in applied evidence'}
-                      </p>
-                      {c.analysis.conflict && (
-                        <p className="warning">
-                          Severity conflict · Reviewer decision required. Priority withheld.
-                        </p>
-                      )}
-                      <div className="inventoryGrid">
-                        <div>
-                          <h3>Observed · {c.severity || 'No severity supplied'}</h3>
-                          {sources(c.severitySources.length ? c.severitySources : c.sources)}
-                        </div>
-                        <div>
-                          <h3>Reference · {c.analysis.reference?.severity || 'No rating'}</h3>
-                          {c.analysis.reference ? (
-                            <>
-                              <strong>
-                                {c.analysis.reference.source} · v{kb.version}
-                              </strong>
-                              <p>{c.analysis.reference.guidance}</p>
-                            </>
-                          ) : (
-                            'No matching local definition'
-                          )}
-                        </div>
-                      </div>
-                      {importance(data.assets[c.asset])}
-                      <p>
-                        {c.status === 'Potential'
-                          ? 'Potential cases have no priority.'
-                          : c.blocked
-                            ? 'Priority unavailable while evidence is blocked.'
-                            : c.analysis.conflict
-                              ? 'Resolve severity before assigning priority.'
-                              : !c.analysis.priority
-                                ? 'Priority unassigned because neither source supplies a severity.'
-                                : 'Priority follows ' +
-                                  (c.severity ? 'observed' : 'reference') +
-                                  ' severity. Importance breaks ties only.'}
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      {c.blocked && <p className="warning">Source integrity blocked</p>}
-                      {c.missing && <p>Original gap · {c.missing}</p>}
-                      {sources(c.sources)}
-                      {c.severitySources.length > 0 && (
-                        <details>
-                          <summary>Severity sources</summary>
-                          {sources(c.severitySources)}
-                        </details>
-                      )}
-                      {analyst && !c.blocked && (
-                        <div className="actions">
-                          {data.assets[c.asset].services
-                            .filter((x) => x !== c.service)
-                            .map((s) => (
-                              <button key={s} onClick={() => begin(k, 'link', s)}>
-                                Link {s}
-                              </button>
-                            ))}
-                          {status === 'Potential' && (
-                            <button onClick={() => begin(k, 'confirm')}>Confirm case</button>
-                          )}
-                        </div>
-                      )}
-                      <History items={c.history} />
-                    </>
-                  )}
+              {cases.length === 0 ? (
+                <div className="ibox">No matching {status.toLowerCase()} cases.</div>
+              ) : (
+                <section className="caseList scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Finding</th>
+                        <th>Asset</th>
+                        <th>Service</th>
+                        <th>Severity</th>
+                        {status === 'Confirmed' && <th>Priority</th>}
+                        <th>Evidence</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cases.map(([key, c]) => (
+                        <tr key={key} className={key === currentCase?.[0] ? 'selected' : ''}>
+                          <td>
+                            <button
+                              className="textLink"
+                              aria-pressed={key === currentCase?.[0]}
+                              onClick={() => {
+                                showCase(key)
+                                analyze('')
+                              }}
+                            >
+                              {c.definition}
+                            </button>
+                            {c.blocked && <span className="warning">Integrity blocked</span>}
+                          </td>
+                          <td>{title(data.assets[c.asset])}</td>
+                          <td>{c.service || 'Unspecified'}</td>
+                          <td>
+                            <span className={'casePill ' + (c.severity || 'Unknown').toLowerCase()}>
+                              {c.severity || 'Unknown'}
+                            </span>
+                          </td>
+                          {status === 'Confirmed' && <td>{c.analysis.priority || 'Unassigned'}</td>}
+                          <td>{new Set(c.sources.map((src) => src.id)).size}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </section>
-              ))}
+              )}
+              {currentCase &&
+                [currentCase].map(([k, c]) => (
+                  <section key={k} className={'ibox caseDetail ' + (c.severity || 'unknown').toLowerCase()}>
+                    <div className="assetDetailTitle">
+                      <h2>
+                        {c.asset} · {c.definition}
+                      </h2>
+                      <button
+                        onClick={() => {
+                          change('Map')
+                          pick(c.asset)
+                        }}
+                      >
+                        Locate on map <Icon name="arrow-right" />
+                      </button>
+                    </div>
+                    <p>
+                      {c.status} · {c.service || 'Unspecified service'} ·{' '}
+                      {countLabel(new Set(c.sources.map((s) => s.id)).size, 'evidence record')}
+                    </p>
+                    <div className="filters">
+                      <button className={analysis !== k ? 'selected' : ''} onClick={() => analyze('')}>
+                        Evidence & decisions
+                      </button>
+                      <button className={analysis === k ? 'selected' : ''} onClick={() => analyze(k)}>
+                        Analysis
+                      </button>
+                    </div>
+                    {analysis === k ? (
+                      <>
+                        <h3>{c.blocked ? 'Source integrity blocked' : c.status}</h3>
+                        <p>
+                          {c.status === 'Potential'
+                            ? c.missing || 'Human verification needed'
+                            : c.history.some((h) => h.mode === 'confirm')
+                              ? 'Confirmed by analyst'
+                              : 'Confirmed in applied evidence'}
+                        </p>
+                        {c.analysis.conflict && (
+                          <p className="warning">
+                            Severity conflict · Reviewer decision required. Priority withheld.
+                          </p>
+                        )}
+                        <div className="inventoryGrid">
+                          <div>
+                            <h3>Observed · {c.severity || 'No severity supplied'}</h3>
+                            {c.severitySources.length > 0 ? (
+                              sources(c.severitySources)
+                            ) : (
+                              <p>No severity source recorded.</p>
+                            )}
+                          </div>
+                          <div>
+                            <h3>Reference · {c.analysis.reference?.severity || 'No rating'}</h3>
+                            {c.analysis.reference ? (
+                              <>
+                                <strong>
+                                  {c.analysis.reference.source} · v{kb.version}
+                                </strong>
+                                <p>{c.analysis.reference.guidance}</p>
+                              </>
+                            ) : (
+                              'No matching local definition'
+                            )}
+                          </div>
+                        </div>
+                        {importance(data.assets[c.asset])}
+                        <p>
+                          {c.status === 'Potential'
+                            ? 'Potential cases have no priority.'
+                            : c.blocked
+                              ? 'Priority unavailable while evidence is blocked.'
+                              : c.analysis.conflict
+                                ? 'Resolve severity before assigning priority.'
+                                : !c.analysis.priority
+                                  ? 'Priority unassigned because neither source supplies a severity.'
+                                  : 'Priority follows ' +
+                                    (c.severity ? 'observed' : 'reference') +
+                                    ' severity. Importance breaks ties only.'}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        {c.blocked && <p className="warning">Source integrity blocked</p>}
+                        {c.missing && <p>Original gap · {c.missing}</p>}
+                        {sources(c.sources)}
+                        {c.severitySources.length > 0 && (
+                          <details>
+                            <summary>Severity sources</summary>
+                            {sources(c.severitySources)}
+                          </details>
+                        )}
+                        {analyst && !c.blocked && (
+                          <div className="actions">
+                            {data.assets[c.asset].services
+                              .filter((x) => x !== c.service)
+                              .map((s) => (
+                                <button key={s} onClick={() => begin(k, 'link', s)}>
+                                  Link {s}
+                                </button>
+                              ))}
+                            {status === 'Potential' && (
+                              <button onClick={() => begin(k, 'confirm')}>Confirm case</button>
+                            )}
+                          </div>
+                        )}
+                        <History items={c.history} />
+                      </>
+                    )}
+                  </section>
+                ))}
             </>
           )}
           {tab === 'Conflicts' && (
@@ -653,7 +855,12 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
             ))}
           <label>
             Decision reason
-            <input placeholder="Verified against the approved inventory" value={reason} onChange={(e) => explain(e.target.value)} maxLength={500} />
+            <input
+              placeholder="Verified against the approved inventory"
+              value={reason}
+              onChange={(e) => explain(e.target.value)}
+              maxLength={500}
+            />
           </label>
           {error && <p role="alert">{error}</p>}
           {choice.revision !== data.revision ? (
@@ -668,7 +875,11 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
       {source && (
         <div className="evidence">
           <RecordPanel
-            row={receipts.find((r) => r.id === source.id && r.version >= source.version) ?? source}
+            key={source.row.id}
+            citation={source.line}
+            row={
+              receipts.find((r) => r.id === source.row.id && r.version >= source.row.version) ?? source.row
+            }
             analyst={analyst}
             openTask={openTask}
             close={() => inspect(undefined)}
