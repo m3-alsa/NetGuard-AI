@@ -33,9 +33,9 @@ type Operation = {
 }
 type Description = { paths: Record<string, Record<string, Operation>> }
 
-export function SettingsPanel({ go }: { go: Go }) {
+export function SettingsPanel({ go,initial }: { go: Go; initial?:string }) {
   const [groups, set] = useState<Settings>({})
-  const [key, select] = useState('sessions')
+  const [key, select] = useState(initial==='storage'?'storage':'sessions')
   const [value, edit] = useState('')
   const [error, fail] = useState('')
   const [status, tell] = useState('')

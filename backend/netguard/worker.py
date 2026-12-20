@@ -3,7 +3,7 @@
 import logging
 import time
 
-from . import evidence, storage, tasks
+from . import backups, evidence, storage, tasks
 
 
 def tick():
@@ -30,6 +30,7 @@ if __name__ == "__main__":
     while True:
         try:
             processed = tick()
+            backups.tick()
         except (storage.dbapi.Error, OSError) as exc:
             logging.getLogger(__name__).warning(
                 "Worker disconnected (%s)", type(exc).__name__

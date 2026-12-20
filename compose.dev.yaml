@@ -1,5 +1,7 @@
 x-python: &python
   image: netguard-dev-python:local
+  volumes:
+    - archives:/vault
   environment: &app-env
     POSTGRES_HOST: db
     NG_UI_ORIGIN: http://127.0.0.1:5173
@@ -48,3 +50,4 @@ services:
         condition: service_healthy
 volumes:
   devdata:
+  archives:

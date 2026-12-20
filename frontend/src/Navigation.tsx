@@ -21,7 +21,7 @@ export function groupsFor(role: Role): Group[] {
           {
             label: 'Tools & data',
             icon: 'database',
-            pages: ['Tool integrations', 'Data center', 'Knowledge'],
+            pages: ['Tool integrations', 'Data center', 'Dictionary', 'Knowledge', 'Backups'],
           },
           {
             label: 'Administration',

@@ -103,7 +103,7 @@ def versions(cur, eid):
     ]
 
 
-def collect_receipt(state, item, rows, history):
+def collect_receipt(state, item, rows, history, mapping=None):
     """Record each receipt once per case even when it has been read repeatedly."""
     if not item["usable"] or state["source"] not in asset_samples.PROFILE_NAMES:
         return
@@ -116,7 +116,7 @@ def collect_receipt(state, item, rows, history):
             if current:
                 rows.append((row, src))
             if "case" in row:
-                key = row["asset"] + "/" + row["case"]
+                key = row["asset"] + "/" + assets.dictionary.normalize(mapping or {},row)["case"]
                 seen[key] = {
                     **src,
                     "reading": run["number"],
@@ -154,13 +154,15 @@ def preview(cur, eid, job, correction):
         for i, op in enumerate(task["operations"], 1):
             if op["status"] == "Skipped":
                 warnings.append(f"T{task['number']} · O{i} skipped · coverage gap")
-    for state, raw, digest in cur.fetchall():
+    received=cur.fetchall()
+    mapping=assets.dictionary.pinned(cur,eid)
+    for state, raw, digest in received:
         item = evidence.view(state, raw, digest, False)
         item["runs"] = [
             {k: v for k, v in run.items() if k != "values"} for run in state["runs"]
         ]
         receipts.append(item)
-        collect_receipt(state, item, rows, history)
+        collect_receipt(state, item, rows, history, mapping)
         if item["original"] != "Verified":
             # A corrected snapshot can retain a mismatched reference, never its values.
             excluded = correction and item["original"] == "Mismatch"

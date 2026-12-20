@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api } from './shared'
+import { api, Dialog } from './shared'
 
 export type Reference = { source: string; severity: string | null; guidance: string }
 type Counts = Record<string, number>
@@ -27,7 +27,16 @@ const summary = (counts: Counts) =>
     .map(([k, n]) => n + ' ' + k)
     .join(' · ')
 
-export function Knowledge({ openCatalog }: { openCatalog: () => void }) {
+export function Knowledge({
+  openCatalog,
+  openDictionary,
+}: {
+  openCatalog: () => void
+  openDictionary: () => void
+}) {
+  const [level, filter] = useState('All')
+  const [sourceFilter, restrict] = useState('')
+  const [selected, view] = useState('')
   const [library, set] = useState<Library>()
   const [query, search] = useState('')
   const [file, pick] = useState<File>()
@@ -59,6 +68,7 @@ export function Knowledge({ openCatalog }: { openCatalog: () => void }) {
       else {
         show(undefined)
         tell('Published v' + result.version)
+        restrict('')
         set(await api<Library>('knowledge'))
       }
     } catch (e) {
@@ -68,39 +78,105 @@ export function Knowledge({ openCatalog }: { openCatalog: () => void }) {
       wait(false)
     }
   }
+  const entries = Object.entries(library?.items || {})
+  const sources = Array.from(new Set(entries.map(([, v]) => v.source))).sort()
+  const matches = entries.filter(
+    ([k, v]) =>
+      (level === 'All' || (v.severity || 'Unrated') === level) &&
+      (!sourceFilter || sourceFilter === v.source) &&
+      [k, v.source, v.guidance].some((s) => s.toLowerCase().includes(query.trim().toLowerCase())),
+  )
+  const record = library?.items[selected]
   return (
-    <div className="inventory library">
-      <div className="pair">
+    <div className="inventory management library">
+      <div className="mgBar">
         <h1>Local knowledge</h1>
-        <button className="primary" onClick={openCatalog}>
-          KEV library &amp; CSV imports
-        </button>
+        <div className="mgButtons">
+          <button onClick={openDictionary}>Dictionary</button>
+          <button className="primary" onClick={openCatalog}>
+            KEV library &amp; CSV imports
+          </button>
+        </div>
       </div>
       <p>
-        Reference guidance · Dictionary local-v1 · Updates require analyst review in existing assessments.
+        Reference guidance · Existing assessments require analyst review before using updated references.
       </p>
+      {library && (
+        <dl className="mgStats mgSummary">
+          <div>
+            <dt>Reference keys</dt>
+            <dd>{entries.length}</dd>
+          </div>
+          <div>
+            <dt>Sources</dt>
+            <dd>{sources.length}</dd>
+          </div>
+          <div>
+            <dt>Published edition</dt>
+            <dd>v{library.version}</dd>
+          </div>
+          <div>
+            <dt>Last import</dt>
+            <dd>
+              {library.history.length
+                ? new Date(library.history[0].time).toLocaleString('en-GB')
+                : 'No imports'}
+            </dd>
+          </div>
+        </dl>
+      )}
+      {selected && record && (
+        <Dialog title={selected} close={() => view('')}>
+          <strong>
+            {record.source} · {record.severity || 'Unrated'}
+          </strong>
+          <p>{record.guidance}</p>
+          <small>Reference v{library?.version} · A matching key alone does not establish a finding.</small>
+        </Dialog>
+      )}
       {message && <p role="status">{message}</p>}
       <div className="inventoryGrid">
         <section className="ibox">
           <h2>Definitions {library && '· v' + library.version}</h2>
-          <input
-            aria-label="Search knowledge"
-            placeholder="Search by key or source"
-            value={query}
-            onChange={(e) => search(e.target.value)}
-          />
-          {library &&
-            Object.entries(library.items)
-              .filter(([k, v]) => (k + ' ' + v.source).toLowerCase().includes(query.toLowerCase()))
-              .map(([k, v]) => (
-                <div className="definition" key={k}>
-                  <h3>{k}</h3>
-                  <strong>
-                    {v.severity || 'No severity'} · {v.source}
-                  </strong>
-                  <p>{v.guidance}</p>
-                </div>
+          <div className="mgButtons">
+            <select aria-label="Knowledge severity" value={level} onChange={(e) => filter(e.target.value)}>
+              {['All', 'Critical', 'High', 'Medium', 'Low', 'Informational', 'Unrated'].map((s) => (
+                <option key={s} value={s}>
+                  {s === 'All' ? 'All severities' : s}
+                </option>
               ))}
+            </select>
+            <select
+              aria-label="Knowledge source"
+              value={sourceFilter}
+              onChange={(e) => restrict(e.target.value)}
+            >
+              <option value="">All sources</option>
+              {sources.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+            <input
+              aria-label="Search knowledge"
+              placeholder="Search by key or source"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+          </div>
+          <p>{matches.length} matching references</p>
+          {matches.map(([k, v]) => (
+            <div className="definition" key={k}>
+              <h3>
+                <button className="textLink" onClick={() => view(k)}>
+                  {k}
+                </button>
+              </h3>
+              <strong>
+                {v.severity || 'No severity'} · {v.source}
+              </strong>
+              <p>{v.guidance}</p>
+            </div>
+          ))}
         </section>
         <section className="ibox">
           <h2>Import references</h2>
@@ -116,7 +192,8 @@ export function Knowledge({ openCatalog }: { openCatalog: () => void }) {
             <input
               disabled={busy}
               maxLength={100}
-              placeholder="Internal review · v2" value={source}
+              placeholder="Internal review · v2"
+              value={source}
               onChange={(e) => {
                 name(e.target.value)
                 show(undefined)

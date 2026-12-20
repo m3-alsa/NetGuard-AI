@@ -475,7 +475,7 @@ function Databases({ db, go }: { db: Database; go: (page: string) => void }) {
         <button className="primary" disabled={busy} onClick={check}>
           {busy ? 'Verifying…' : 'Verify files'}
         </button>
-        {['Knowledge', 'Service health', 'Settings', 'Activity log'].map((page) => (
+        {['Dictionary','Knowledge', 'Backups','Service health', 'Settings', 'Activity log'].map((page) => (
           <button key={page} onClick={() => go(page)}>
             {page}
           </button>

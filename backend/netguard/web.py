@@ -5,9 +5,11 @@ from flask import Flask, request
 from . import (
     access,
     assets,
+    backups,
     catalog,
     console,
     delivery,
+    dictionary,
     drafts,
     engagements,
     evidence,
@@ -25,6 +27,8 @@ def create_app():
     app.config["MAX_CONTENT_LENGTH"] = 4096
     notices.init(app)
     app.register_blueprint(catalog.routes)
+    app.register_blueprint(dictionary.routes)
+    app.register_blueprint(backups.routes)
     app.register_blueprint(console.routes)
     app.register_blueprint(explorer.routes)
     app.register_blueprint(notices.routes)

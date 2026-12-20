@@ -5,6 +5,7 @@ import {ScopeReview} from './ScopeReview'
 
 export type Client = Record<string, string>
 export type Engagement = {
+  dictionary?:string|null
   closedAt?:string|null
   finalNames?:Record<string,string>
   deliveryStatus?:string
@@ -583,7 +584,7 @@ export function Registry({ initial,reports,drafts,assets,evidence,queue,openTask
         item && (
           <Dialog title={item.code + ' · ' + item.name} close={close}>
             <p>
-              {item.status} · Authorization {item.permission}
+              {item.status} · Authorization {item.permission} · Dictionary {item.dictionary}
             </p>
             {item.closedAt && <p>Closed · {date(item.closedAt)} · {Object.values(item.finalNames || {}).join(' · ')}</p>}
             {queue&&item.status==='Active'&&<section><div className="bar"><h3>My tasks</h3><div className="tools"><button onClick={()=>openTasks(item.id,'')}>Open workspace</button><button className="primary" disabled={item.permission!=='Valid'} onClick={()=>openTasks('new:'+item.id,'')}>New task</button></div></div>

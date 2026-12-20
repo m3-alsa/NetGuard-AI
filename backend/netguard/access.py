@@ -13,9 +13,11 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import (
     assets,
+    backups,
     catalog,
     console,
     delivery,
+    dictionary,
     drafts,
     engagements,
     evidence,
@@ -73,6 +75,8 @@ def initialize():
         delivery.initialize(cur)
         console.initialize(cur)
         catalog.initialize(cur)
+        dictionary.initialize(cur)
+        backups.initialize(cur)
 
 
 def audit(cur, event, subject, actor=None):
@@ -210,7 +214,7 @@ def authorize():
             or request.blueprint == "notices"
             or (
                 role == "manager"
-                and request.blueprint in ("console", "explorer", "catalog")
+                and request.blueprint in ("console", "explorer", "catalog", "dictionary", "backups")
             )
             or (request.blueprint == "delivery" and role == "manager")
             or (

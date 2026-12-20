@@ -16,6 +16,8 @@ TRY = {
 }
 # Mandatory JSON fields and optional/conditional fields for each write.
 INPUT = {
+    "/dictionary": ("action revision", "entry editing target suggestion"),
+    "/backups": ("action", "revision policy id token files"),
     "/engagements/scope-review": ("scope", "exclusions"),
     "/catalog/readers": ("revision nmap nuclei limit", ""),
     "/catalog/import": ("filename raw source", "token"),
@@ -105,6 +107,8 @@ OUTPUT = {
     "/engagements": "authorized engagements or a saved record identifier",
     "/clients": "client list or a saved record identifier",
     "/knowledge": "version, items, history or import preview",
+    "/dictionary": "Pinned editions, shared draft and suggestions",
+    "/backups": "Storage, schedule, verified local runs or isolated recovery",
     "/openapi.json": "OpenAPI document",
     "/audit/export": "CSV attachment",
     "/engagements/{eid}/report/preview": "report, paragraphs, map and events",
@@ -171,6 +175,12 @@ def permission(module, path, method):
 
 
 def field(name, path):
+    if path in ("/dictionary", "/backups") and name == "revision":
+        return {"type": "integer", "example": 1}
+    if name in ("entry", "policy"):
+        return {"type": "object"}
+    if name == "files":
+        return {"type": "array", "items": {"type": "string"}}
     if path == "/catalog/reader-profiles":
         if name == "revision":
             return {

@@ -23,6 +23,7 @@ export type Snapshot = {
   job: {
     name: string
     organization: string
+    dictionary?:string
     code: string
     scope: string
     exclusions: string
@@ -491,7 +492,7 @@ function Workspace(props: Props) {
               {job.code} · {job.name}
             </h2>
             <p>
-              {job.organization} · Reviewer {reviewer} · Knowledge v{inv.knowledge.version}
+              {job.organization} · Reviewer {reviewer} · Dictionary {job.dictionary} · Knowledge v{inv.knowledge.version}
             </p>
           </div>
           {writable && (

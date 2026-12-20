@@ -6,7 +6,7 @@ from collections import defaultdict
 
 from flask import Blueprint, g, request
 
-from . import asset_samples, console, evidence, knowledge, storage
+from . import asset_samples, console, dictionary, evidence, knowledge, storage
 from .engagements import invalid
 from .observations import valid_record
 
@@ -155,7 +155,9 @@ def project(cur, eid, lock, *, rows=None):
     Compare source IDs, line positions, integrity and values. Reading numbers
     and timestamps do not participate in the comparison.
     """
-    data = collect(observations(cur, eid, lock) if rows is None else rows)
+    mapping = dictionary.pinned(cur, eid)
+    source = observations(cur, eid, lock) if rows is None else rows
+    data = collect((dictionary.normalize(mapping,row),src) for row,src in source)
     for field in data["fields"].values():
         field.update(history=[], choice=None, reopened=False)
     for case in data["cases"].values():

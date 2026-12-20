@@ -316,7 +316,7 @@ def listing(eid=None):
     manager = g.user["role"] == "manager"
     with storage.transaction() as cur:
         cur.execute(
-            """SELECT e.id,e.number,e.client_id,c.profile->>'name',e.version,e.data,e.step,e.approved,
+            """SELECT e.id,e.number,e.client_id,c.profile->>'name',e.version,e.data,e.step,e.approved,e.dictionary_version,
         e.document IS NOT NULL,e.closed_at,
         (SELECT jsonb_object_agg(role,final_name) FROM assignment WHERE engagement_id=e.id AND final_name IS NOT NULL),
         (SELECT status FROM current_delivery WHERE engagement_id=e.id),
@@ -343,6 +343,7 @@ def listing(eid=None):
             d,
             step,
             approved,
+            dictionary_version,
             pdf,
             closed,
             final_names,
@@ -363,6 +364,7 @@ def listing(eid=None):
             items.append(
                 dict(
                     d,
+                    dictionary=dictionary_version,
                     closedAt=closed.isoformat() if closed else None,
                     finalNames=final_names or {},
                     id=str(i),
@@ -444,7 +446,7 @@ def save(eid=None, action="draft"):
             cur.execute(
                 """UPDATE engagement SET client_id=%s,data=%s,step=%s,version=version+1,
                 document=CASE WHEN client_id=%s THEN document ELSE NULL END,
-                approved=CASE WHEN %s THEN now() END,dictionary_version=CASE WHEN %s THEN 'local-v1' END
+                approved=CASE WHEN %s THEN now() END,dictionary_version=CASE WHEN %s THEN (SELECT 'local-v'||max(version) FROM dictionary_edition) END
                 WHERE id=%s""",
                 (cid, json.dumps(data), step, cid, approve, approve, eid),
             )

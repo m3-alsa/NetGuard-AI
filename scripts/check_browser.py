@@ -127,4 +127,6 @@ if __name__ == "__main__":
         )
         verify_recovery()
     finally:
-        compose("down", "--timeout", "2")
+        # Only the randomly scoped QA project owns this temporary archive volume.
+        if project.startswith("ng-e2e-") and env["POSTGRES_DB"] == "ng_test":
+            compose("down", "--timeout", "2", "--volumes")

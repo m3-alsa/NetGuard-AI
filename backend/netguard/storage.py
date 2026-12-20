@@ -16,11 +16,11 @@ def is_test():
     )
 
 
-def connect():
+def connect(database=None):
     return dbapi.connect(
         host=os.environ["POSTGRES_HOST"],
         port=int(os.getenv("POSTGRES_PORT", "5432")),
-        database=os.environ["POSTGRES_DB"],
+        database=database or os.environ["POSTGRES_DB"],
         user=os.environ["POSTGRES_USER"],
         password=os.environ["POSTGRES_PASSWORD"],
         timeout=3,

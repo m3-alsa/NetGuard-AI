@@ -1,0 +1,12 @@
+# Optional pre-provisioned external folder. No implicit directory creation.
+x-archive: &archive
+  - type: bind
+    source: ${NG_ARCHIVE_DIR:?Set an existing dedicated archive folder}
+    target: /external
+    bind:
+      create_host_path: false
+services:
+  api:
+    volumes: *archive
+  worker:
+    volumes: *archive
