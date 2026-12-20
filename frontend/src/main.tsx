@@ -12,6 +12,7 @@ import { SignIn } from './SignIn'
 import { Accounts } from './Accounts'
 import { Assets } from './Assets'
 import { Evidence, type Receipt } from './Evidence'
+import {TaskMonitor} from './TaskMonitor'
 import { Operations, type Queue } from './Operations'
 import { Registry, type Engagement, type Client } from './Registry'
 import { Services } from './Services'
@@ -39,6 +40,11 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   const analyst=user.role==='analyst'
   const [queue,setQueue]=useState<Queue>({items:[],profiles:[]})
   const [offline,setOffline]=useState(false)
+  const [monitor,watch]=useState('')
+  const [monitorKey,reopen]=useState(0)
+  const [returnView,rememberView]=useState<{page:string;filter:string;task:string;top:number}>()
+  const [focusKey,focusTask]=useState(0)
+  const watched=analyst?queue.items.find(t=>t.id===monitor):undefined
   const [selectedTask,selectTask]=useState('')
   const [receipts,setReceipts]=useState<Receipt[]>([])
   const [source,focusSource]=useState('')
@@ -62,7 +68,22 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   const current=useRef(0)
   const pending=useRef(false)
   const saving=useRef(false)
-  function go(page:string,filter='All'){setFilter(filter);setPage(page);focusSource('')}
+  function go(page:string,filter='All'){
+    rememberView(undefined)
+    setFilter(filter);setPage(page);focusSource('')
+  }
+  function inspectMonitor(){
+    if(!watched||offline)return
+    if(page!=='My operations'){
+      go('My operations',watched.engagement)
+      rememberView({page,filter,task:watched.id,top:window.scrollY})
+    }else{
+      setFilter(watched.engagement)
+      focusSource('')
+    }
+    selectTask(watched.id)
+    focusTask(v=>v+1)
+  }
   const inbox=useInbox(go)
   async function refresh(){
     pending.current=true
@@ -78,7 +99,9 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
       ])
       if(seq!==current.current)return
       setReceipts((ev?.items||[]).filter(row=>j.items.some(job=>job.id===row.engagement)))
-      setOffline(false);if(q)setQueue({...q,items:q.items.filter(t=>j.items.some(x=>x.id===t.engagement))})
+      setOffline(false)
+      if(q&&monitor&&!q.items.some(t=>t.id===monitor&&j.items.some(x=>x.id===t.engagement)))watch('')
+      if(q)setQueue({...q,items:q.items.filter(t=>j.items.some(x=>x.id===t.engagement))})
       setJobs(j.items);setClients(c.items);setAccounts(a.items);setEvents(d.events)
       stamp(new Date().toLocaleTimeString('en-GB')); fail('')
     }catch(e){
@@ -90,9 +113,9 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
   }
   useEffect(()=>{
     void refresh()
-    const interval=setInterval(()=>{if(!pending.current)void refresh()},page==='My operations'||page==='Evidence'?3000:10000)
+    const interval=setInterval(()=>{if(!pending.current)void refresh()},page==='My operations'||page==='Evidence'||monitor?3000:10000)
     return ()=>clearInterval(interval)
-  },[page])
+  },[page,monitor])
   async function update(patch:Partial<Prefs>){
     if(saving.current)return
     const next={...prefs,...patch}
@@ -130,13 +153,19 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
       </nav></header>
       {error&&<p role="alert">{error}</p>}
       {page==='Service health'?<Services/>:<main>
+        {returnView&&watched?.id===returnView.task&&!offline&&
+          (returnView.filter==='All'||jobs.some(j=>j.id===returnView.filter))&&
+          <button className="monitorBack" onClick={()=>{
+            go(returnView.page,returnView.filter)
+            requestAnimationFrame(()=>window.scrollTo({top:returnView.top,behavior:'instant'}))
+          }}>Back to {returnView.page}</button>}
         {page==='Notifications'?inbox.page:
          manager&&page==='Tool integrations'?<Integrations/>:
          manager&&page==='Data center'?<DataCenter go={go}/>:
          manager&&page==='Settings'?<SettingsPanel go={go}/>:
          manager&&page==='Activity log'?<Audit go={go}/>:
          manager&&page==='API Explorer'?<Explorer go={go}/>:
-         !manager&&page==='Drafts'?<Drafts key={filter} jobs={jobs} initial={filter} analyst={analyst} offline={offline} refresh={refresh} receipts={receipts} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:manager&&page==='Reports'?<Delivery key={filter} initial={filter} refresh={refresh}/>:manager&&page==='Report template'?<Template/>:manager&&page==='Knowledge'?<Knowledge openCatalog={()=>go('Data center')}/>:page==='Assets'?<Assets receipts={receipts} key={filter} initial={filter} jobs={jobs} analyst={analyst} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:page==='Evidence'?<Evidence key={filter} jobs={jobs} rows={receipts} analyst={analyst} initial={filter} refresh={refresh} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:analyst&&page==='My operations'?<Operations key={filter} source={source} evidence={id=>go('Evidence',id)} jobs={jobs} queue={queue} initial={filter} refresh={refresh} offline={offline} updated={updated} selected={selectedTask} select={selectTask} back={id=>go('Engagements',id)}/>:page==='Engagements'||page==='Clients'?<Registry initial={filter} reports={id=>go('Reports',id)} drafts={id=>go('Drafts',id)} assets={id=>go('Assets',id)} evidence={id=>go('Evidence',id)} queue={analyst?queue:undefined} openTasks={(id,tid)=>{selectTask(tid);go('My operations',id)}} key={page+filter} clientPage={page==='Clients'} manager={manager} jobs={jobs} clients={clients} accounts={accounts} refresh={refresh}/>:page==='Employees'?<Accounts jobs={jobs} items={accounts} initial={filter} me={user.id} refresh={refresh}/>:<>
+         !manager&&page==='Drafts'?<Drafts key={filter} jobs={jobs} initial={filter} analyst={analyst} offline={offline} refresh={refresh} receipts={receipts} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:manager&&page==='Reports'?<Delivery key={filter} initial={filter} refresh={refresh}/>:manager&&page==='Report template'?<Template/>:manager&&page==='Knowledge'?<Knowledge openCatalog={()=>go('Data center')}/>:page==='Assets'?<Assets receipts={receipts} key={filter} initial={filter} jobs={jobs} analyst={analyst} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:page==='Evidence'?<Evidence key={filter} jobs={jobs} rows={receipts} analyst={analyst} initial={filter} refresh={refresh} offline={offline} openTask={row=>{selectTask(row.task);go('My operations',row.engagement);focusSource(row.id)}}/>:analyst&&page==='My operations'?<Operations key={filter+focusKey} monitor={id=>{watch(id);reopen(v=>v+1)}} source={source} evidence={id=>go('Evidence',id)} jobs={jobs} queue={queue} initial={filter} refresh={refresh} offline={offline} updated={updated} selected={selectedTask} select={selectTask} back={id=>go('Engagements',id)}/>:page==='Engagements'||page==='Clients'?<Registry initial={filter} reports={id=>go('Reports',id)} drafts={id=>go('Drafts',id)} assets={id=>go('Assets',id)} evidence={id=>go('Evidence',id)} queue={analyst?queue:undefined} openTasks={(id,tid)=>{selectTask(tid);go('My operations',id)}} key={page+filter} clientPage={page==='Clients'} manager={manager} jobs={jobs} clients={clients} accounts={accounts} refresh={refresh}/>:page==='Employees'?<Accounts jobs={jobs} items={accounts} initial={filter} me={user.id} refresh={refresh}/>:<>
           <div className="heading"><div><h1>{page==='Activity'?'My activity':manager?'Operations overview':user.role==='analyst'?'My workspace':'Review queue'}</h1>
             <p>{user.name} · {updated?'Updated '+updated:'Waiting for data'}</p></div>
             <div className="tools">
@@ -170,6 +199,9 @@ function Workspace({user,change,logout}:{user:User;change:()=>void;logout:()=>vo
         </>}
       </main>}
     </div>
+    {watched&&<TaskMonitor key={watched.id+monitorKey} task={watched} code={jobs.find(j=>j.id===watched.engagement)?.code||''}
+      updated={updated} offline={offline} refresh={()=>{if(!pending.current)void refresh()}} close={()=>watch('')}
+      inspect={inspectMonitor}/>}
     {personal&&<Dialog title="Personal preferences" close={()=>accountMenu(false)}>
       <p>{user.name} · {user.role}</p>
       <button onClick={()=>update({light:!prefs.light})}>Theme · {prefs.light?'Light':'Dark'}</button>

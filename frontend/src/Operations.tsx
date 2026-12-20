@@ -48,6 +48,7 @@ type Props = {
   updated: string
   selected: string
   select: (id: string) => void
+  monitor: (id: string) => void
   back: (id: string) => void
 }
 const time = (s: string) => new Date(s).toLocaleString('en-GB')
@@ -145,8 +146,13 @@ export function Operations({
   selected,
   select,
   back,
+  monitor,
 }: Props) {
   const fromJob = initial.startsWith('new:') ? initial.slice(4) : initial
+  useEffect(() => {
+    if (selected && !source)
+      document.getElementById('task-' + selected)?.scrollIntoView({ block: 'nearest' })
+  }, [selected, source])
   const [scope, filter] = useState(states.includes(fromJob) ? '' : fromJob)
   const [status, change] = useState(states.includes(initial) ? initial : 'All')
   const [date, setDate] = useState('')
@@ -198,6 +204,7 @@ export function Operations({
       const t = await api<Task>(path, body)
       reviewPause('')
       select(t.id)
+      if (t.status === 'Running') monitor(t.id)
       if (path === 'tasks') filter(t.engagement)
       search('')
       edit(undefined)
@@ -362,7 +369,12 @@ export function Operations({
                   : []
         return (
           <section key={t.id} className={'task' + (open ? ' taskOpen' : '')}>
-            <button className="taskHead" aria-expanded={open} onClick={() => select(open ? '' : t.id)}>
+            <button
+              id={'task-' + t.id}
+              className="taskHead"
+              aria-expanded={open}
+              onClick={() => select(open ? '' : t.id)}
+            >
               <span>
                 <small>
                   {j.code} / T{t.number} · {j.organization}
@@ -401,6 +413,10 @@ export function Operations({
                     {t.description && <p>{t.description}</p>}
                   </div>
                   <div className="tools">
+                    <button onClick={() => monitor(t.id)}>
+                      <Icon name="activity" />
+                      Live monitor
+                    </button>
                     {available && (
                       <button className="reuseSequence" disabled={locked} onClick={() => start(j, t)}>
                         <Icon name="files" />

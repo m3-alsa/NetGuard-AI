@@ -1,0 +1,225 @@
+.reviewQueue .bar,
+.reviewIndex,
+.reportModes,
+.profileLibrary {
+  margin-block: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.reviewQueue .bar input,
+.profileLibrary label {
+  min-width: 0;
+  flex: 1 1 210px;
+}
+.reviewQueue input,
+.profileLibrary :is(input, select) {
+  padding: 11px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  color: inherit;
+  background: var(--bg);
+  font: inherit;
+  width: 100%;
+}
+.reviewQueue .scroll {
+  max-height: 238px;
+}
+.reviewQueue tr[aria-selected='true'] {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.reviewQueue td small {
+  display: block;
+  padding-inline: 10px;
+}
+.reviewStage,
+.profileRecap {
+  font-size: 13px;
+  color: var(--accent);
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.reviewIndex {
+  position: sticky;
+  top: 64px;
+  z-index: 3;
+  background: var(--panel);
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 4px 15px #020f2614;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.reviewIndex b {
+  margin-inline-end: auto;
+  color: var(--accent);
+  font-size: 14px;
+}
+.drafts [id] {
+  scroll-margin-top: 146px;
+}
+.basisValues {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 0;
+}
+.reviewCounts {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.basisValues > div {
+  padding: 12px;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--bg);
+  font-size: 13px;
+}
+.basisValues b {
+  display: block;
+  margin-top: 6px;
+  font-size: 17px;
+}
+.reviewCounts > div:nth-child(2),
+.reviewCounts > div:nth-child(4) {
+  border-color: var(--warn);
+}
+.sourceBtn {
+  margin-inline-start: 12px;
+  color: var(--accent);
+}
+.findingPanel {
+  overflow-wrap: anywhere;
+}
+.findingPanel img {
+  max-width: 100%;
+}
+.findingPanel summary,
+.dcProfile summary {
+  padding-block: 14px;
+  cursor: pointer;
+}
+.sourceCard {
+  margin: 12px 0;
+  padding: 14px;
+  background: var(--bg);
+  border-radius: 9px;
+}
+.sourceCard code {
+  display: block;
+  font-size: 12px;
+  line-height: 1.6;
+  margin-bottom: 10px;
+}
+.reportModes {
+  border-block: 1px solid var(--line);
+  padding-block: 12px;
+}
+.reportModes [aria-pressed='true'] {
+  background: var(--accent);
+  color: #06172a;
+}
+.report .inventoryGrid:not([data-view='Split view']) {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 920px;
+  margin-inline: auto;
+}
+.report [data-view='Preview only'] > fieldset,
+.report [data-view='Edit only'] > div {
+  display: none;
+}
+.report .paper {
+  border-top: 5px solid #2265b5;
+  box-shadow: 0 5px 24px #021c341c;
+  line-height: 1.55;
+}
+.report .paper > div {
+  border-top: 1px solid #dbe4ec;
+  margin-top: 18px;
+}
+.profileLibrary {
+  align-items: end;
+}
+.profileLibrary label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.profileOptions {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin: 0;
+}
+.profileRecap {
+  margin-block: 16px;
+  padding: 14px;
+}
+@media (max-width: 720px) {
+  .reviewCounts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .reviewIndex {
+    top: 0;
+    position: relative;
+  }
+  .basisValues > div {
+    padding: 8px;
+  }
+  .basisValues b {
+    font-size: 14px;
+  }
+  .reviewQueue .bar input {
+    width: 100%;
+  }
+  .report .paper {
+    padding: 15px;
+  }
+}
+
+@media (max-width: 720px) {
+  .reviewQueue .scroll :is(table, tbody) {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .reviewQueue .scroll thead {
+    display: none;
+  }
+  .reviewQueue .scroll tr {
+    display: grid;
+    grid-template-columns: auto 1fr;
+  }
+  .reviewQueue .scroll td {
+    padding: 7px 10px;
+    white-space: normal;
+    word-break: break-word;
+    border: 0;
+  }
+  .reviewQueue .scroll td:first-child {
+    grid-column: 1/-1;
+  }
+  .reviewQueue .scroll td button {
+    white-space: normal;
+    text-align: left;
+  }
+  .reviewIndex {
+    top: 61px;
+    position: sticky;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 4px 8px;
+    gap: 2px;
+  }
+  .reviewIndex b {
+    grid-column: 1/-1;
+    padding: 3px;
+  }
+  .reviewIndex button {
+    padding: 6px 2px;
+    font-size: 12px;
+  }
+}

@@ -9,7 +9,7 @@ import re
 import secrets
 from datetime import date
 
-from flask import Blueprint, g
+from flask import Blueprint, g, request
 
 from . import console, storage
 
@@ -53,6 +53,10 @@ def initialize(cur):
         "INSERT INTO report_preferences(singleton) VALUES(true) ON CONFLICT DO NOTHING"
     )
 
+    cur.execute("""CREATE TABLE IF NOT EXISTS reader_profile(
+        name text PRIMARY KEY, revision integer NOT NULL CHECK(revision > 0),
+        layout text NOT NULL, grouping text NOT NULL, host_limit integer NOT NULL
+        CHECK(host_limit BETWEEN 1 AND 1000))""")
     cur.execute("""CREATE TABLE IF NOT EXISTS reader_settings(
         singleton boolean PRIMARY KEY CHECK(singleton), revision integer NOT NULL DEFAULT 1,
         nmap boolean NOT NULL DEFAULT true, nuclei boolean NOT NULL DEFAULT true,
@@ -206,17 +210,86 @@ def read_profile():
         return preferences(cur)
 
 
+def valid_layout(body):
+    """Only aggregate presentation fields can be stored in either preference."""
+    return (
+        body.get("layout") in ("Summary", "Inventory", "Coverage")
+        and body.get("grouping") in ("Status", "Address family", "Device type")
+        and type(body.get("limit")) is int
+        and 1 <= body["limit"] <= 1000
+        and type(body.get("revision")) is int
+        and 0 <= body["revision"] < 2147483647
+    )
+
+
+@routes.route("/reader-profiles", methods=["GET", "PUT"])
+def reader_profiles():
+    """Named reader templates stay separate from the active installation settings."""
+    with storage.transaction() as cur:
+        if not console.manager_active(cur):
+            return {"message": "Session expired."}, 401
+        if request.method == "GET":
+            cur.execute(
+                "SELECT name,revision,layout,grouping,host_limit FROM reader_profile ORDER BY name"
+            )
+            return {
+                "items": [
+                    dict(
+                        zip(
+                            ("name", "revision", "layout", "grouping", "limit"),
+                            row,
+                            strict=True,
+                        )
+                    )
+                    for row in cur.fetchall()
+                ]
+            }
+        body = g.body
+        name = body.get("name")
+        if (
+            set(body) != {"name", "layout", "grouping", "limit", "revision"}
+            or not valid_layout(body)
+            or not isinstance(name, str)
+            or not re.fullmatch(r"[\w .()-]{1,60}", name)
+            or not name.strip()
+        ):
+            return {"message": "Check the name and reader settings."}, 400
+        name = name.strip()
+        values = (body["layout"], body["grouping"], body["limit"], name)
+        if not body["revision"]:
+            cur.execute(
+                """INSERT INTO reader_profile(layout,grouping,host_limit,name,revision)
+             VALUES(%s,%s,%s,%s,1) ON CONFLICT DO NOTHING RETURNING revision""",
+                values,
+            )
+        else:
+            cur.execute(
+                """UPDATE reader_profile SET layout=%s,grouping=%s,host_limit=%s,revision=revision+1
+              WHERE name=%s AND revision=%s RETURNING revision""",
+                (*values, body["revision"]),
+            )
+        row = cur.fetchone()
+        if not row:
+            return {
+                "message": "Name in use or profile changed. Reload before editing."
+            }, 409
+        console.record(
+            cur,
+            "Report reader profile saved",
+            category="System",
+            detail={"name": name, "revision": row[0]},
+        )
+        return {**body, "name": name, "revision": row[0]}, 201 if not body[
+            "revision"
+        ] else 200
+
+
 @routes.put("/profile")
 def save_profile():
     """Reject stale edits and persist only offline display preferences."""
     body = g.body
-    if (
-        set(body) != {"layout", "grouping", "limit", "revision"}
-        or body["layout"] not in ("Summary", "Inventory", "Coverage")
-        or body["grouping"] not in ("Status", "Address family", "Device type")
-        or type(body["limit"]) is not int
-        or not 1 <= body["limit"] <= 1000
-        or type(body["revision"]) is not int
+    if set(body) != {"layout", "grouping", "limit", "revision"} or not valid_layout(
+        body
     ):
         return {"message": "Check report settings."}, 400
     with storage.transaction() as cur:

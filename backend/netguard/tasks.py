@@ -5,9 +5,10 @@ import re
 from datetime import UTC, datetime
 from uuid import UUID
 
-from flask import Blueprint, g
+from flask import Blueprint, g, request
+from simple_websocket import ConnectionClosed, Server
 
-from . import asset_samples, console, evidence, storage
+from . import asset_samples, console, evidence, notices, storage
 from .engagements import clean, invalid, period
 
 routes = Blueprint("tasks", __name__, url_prefix="/api/v1/tasks")
@@ -76,6 +77,50 @@ def listing():
                 {"id": k, "source": v[0], "name": v[1]} for k, v in profiles.items()
             ],
         }
+
+
+def stream_revision(cur, tid, token):
+    """Return a change cursor only for a current session and assignment."""
+    cur.execute(
+        """SELECT (t.state->>'version')::integer, a.id
+           FROM analyst_task t JOIN assignment a USING(engagement_id)
+           JOIN account u ON u.id=a.user_id
+           WHERE t.id=%s AND u.session_digest=%s AND u.session_expiry>now()
+           AND u.active AND NOT u.must_change AND u.role='analyst'
+           AND a.role='analyst' AND a.end_at IS NULL""",
+        (tid, token),
+    )
+    return cur.fetchone()
+
+
+@routes.route("/<uuid:tid>/stream", websocket=True)
+def task_stream(tid):
+    """Send only revision changes. REST reauthorizes the ordered task history."""
+    if not notices.trusted_origin():
+        return "", 403
+    with storage.transaction() as cur:
+        initial = stream_revision(cur, tid, g.key)
+    if not initial:
+        return "", 404
+    ws = Server.accept(request.environ, ping_interval=15, max_message_size=128)
+    last = None
+    try:
+        while ws.connected:
+            # Never keep a connection or a database lock while waiting for events.
+            with storage.transaction() as cur:
+                row = stream_revision(cur, tid, g.key)
+            if not row or row[1] != initial[1]:
+                break
+            if row[0] != last:
+                last = row[0]
+                ws.send(str(last))
+            if ws.receive(timeout=1) is not None:
+                break
+    except (ConnectionClosed, OSError, storage.dbapi.Error):
+        pass
+    finally:
+        notices.finish_socket(ws)
+    return ""
 
 
 def authorized(cur, eid):

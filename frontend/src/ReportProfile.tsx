@@ -29,16 +29,70 @@ async function readSummary(file: File, maxMiB: number) {
   })
 }
 
+type Named = Profile & { name: string }
+const libraryPath = 'catalog/reader-profiles'
 export function ReportProfile({
+  library = false,
   profile,
   saved,
   maxMiB,
 }: {
+  library?: boolean
   maxMiB: number
   profile: Profile
   saved: (p: Profile) => void
 }) {
+  const [name, rename] = useState('')
+  const [selected, select] = useState('')
+  const [items, list] = useState<Named[]>([])
+  const [message, tell] = useState('')
   const [draft, change] = useState(profile)
+  const entry = items.find((i) => i.name === selected)
+  const clean = name.trim()
+  const valid = /^[\p{L}\p{N}_ .()-]{1,60}$/u.test(clean)
+  const same = (a: Profile, b: Profile) =>
+    a.layout === b.layout && a.limit === b.limit && a.grouping === b.grouping
+  const overwrite = entry?.name === clean
+  function choose(item?: Named) {
+    select(item?.name || '')
+    rename(item?.name || '')
+    change(item ? { ...profile, limit: item.limit, layout: item.layout, grouping: item.grouping } : profile)
+    fail('')
+    tell('')
+  }
+  useEffect(() => {
+    if (!library) return
+    let active = true
+    api<{ items: Named[] }>(libraryPath)
+      .then((data) => {
+        if (active) list(data.items)
+      })
+      .catch((e) => {
+        if (active) fail(e.message)
+      })
+    return () => {
+      active = false
+    }
+  }, [library])
+  async function saveNamed() {
+    wait(true)
+    fail('')
+    tell('')
+    try {
+      const next = await api<Named>(
+        libraryPath,
+        { ...draft, name: clean, revision: overwrite ? entry!.revision : 0 },
+        'PUT',
+      )
+      list((prev) => [next, ...prev.filter((i) => i.name !== next.name)])
+      choose(next)
+      tell('Profile saved · ' + next.name + ' · v' + next.revision)
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
   useEffect(() => change(profile), [profile])
   const [records, set] = useState<Observation[]>([])
   const [error, fail] = useState('')
@@ -80,64 +134,140 @@ export function ReportProfile({
     <section className="dcPanel dcProfile">
       <div className="dcBand">
         <Icon name="settings-2" />
-        Nmap report settings <span>Offline XML · v{profile.revision}</span>
+        {library ? 'Nmap · Report profiles' : 'Nmap report settings'}{' '}
+        <span>Default · v{profile.revision}</span>
       </div>
       <div className="dcBody">
-        <label className="dcUpload">
-          <Icon name="files" />
-          Saved Nmap XML · {maxMiB} MiB max
-          <input type="file" disabled={busy} accept=".xml" onChange={(e) => preview(e.target.files?.[0])} />
-        </label>
-        <p>Preview aggregate counts in this browser. Saving stores the profile only.</p>
-        <div className="bar">
-          <h3>Host records in preview</h3>
-          <output>{draft.limit}</output>
-        </div>
-        <input
-          type="range"
-          aria-label="Host record limit"
-          min={1}
-          max={1000}
-          value={draft.limit}
-          onChange={(e) => change({ ...draft, limit: Number(e.target.value) })}
-        />
-        <div className="dcChoices limits">
-          {[25, 100, 250, 500, 1000].map((n) => (
-            <button key={n} aria-pressed={n === draft.limit} onClick={() => change({ ...draft, limit: n })}>
-              {n}
-            </button>
-          ))}
-        </div>
-        <h3>Report layout</h3>
-        <div className="dcChoices">
-          {[
-            ['Summary', 'Host counts', 'database'],
-            ['Inventory', 'Service totals', 'files'],
-            ['Coverage', 'Service naming coverage', 'activity'],
-          ].map(([layout, help, icon]) => (
-            <button
-              key={layout}
-              aria-pressed={draft.layout === layout}
-              onClick={() => change({ ...draft, layout })}
-            >
-              <Icon name={icon} />
-              <strong>{layout}</strong>
-              <span>{help}</span>
-            </button>
-          ))}
-        </div>
-        <h3>Group records by</h3>
-        <div className="dcChoices">
-          {['Status', 'Address family', 'Device type'].map((grouping) => (
-            <button
-              key={grouping}
-              aria-pressed={draft.grouping === grouping}
-              onClick={() => change({ ...draft, grouping })}
-            >
-              {grouping}
-            </button>
-          ))}
-        </div>
+        {library && (
+          <>
+            <p>
+              Create a named layout for offline reports. No file is required. These settings do not run
+              Nmap.
+            </p>
+            <div className="profileLibrary">
+              <label>
+                Saved report profiles
+                <select
+                  disabled={busy}
+                  value={selected}
+                  onChange={(e) => choose(items.find((i) => i.name === e.target.value))}
+                >
+                  <option value="">New from default</option>
+                  {items.map((i) => (
+                    <option key={i.name} value={i.name}>
+                      {i.name} · v{i.revision}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Report profile name
+                <input
+                  disabled={busy}
+                  maxLength={60}
+                  placeholder="Monthly inventory"
+                  value={name}
+                  onChange={(e) => {
+                    rename(e.target.value)
+                    tell('')
+                  }}
+                />
+              </label>
+              <button disabled={busy} onClick={() => choose()}>
+                New profile
+              </button>
+            </div>
+            {name && !valid && (
+              <p>Use letters, numbers, spaces, dots, underscores, parentheses or hyphens.</p>
+            )}
+          </>
+        )}
+        <fieldset className="profileOptions" disabled={busy}>
+          <div className="bar">
+            <h3>Host records in preview</h3>
+            <output>{draft.limit}</output>
+          </div>
+          <input
+            type="range"
+            aria-label="Host record limit"
+            min={1}
+            max={1000}
+            value={draft.limit}
+            onChange={(e) => change({ ...draft, limit: Number(e.target.value) })}
+          />
+          <div className="dcChoices limits">
+            {[25, 100, 250, 500, 1000].map((n) => (
+              <button
+                key={n}
+                aria-pressed={n === draft.limit}
+                onClick={() => change({ ...draft, limit: n })}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+          <h3>Report layout</h3>
+          <div className="dcChoices">
+            {[
+              ['Summary', 'Host counts', 'database'],
+              ['Inventory', 'Service totals', 'files'],
+              ['Coverage', 'Service naming coverage', 'activity'],
+            ].map(([layout, help, icon]) => (
+              <button
+                key={layout}
+                aria-pressed={draft.layout === layout}
+                onClick={() => change({ ...draft, layout })}
+              >
+                <Icon name={icon} />
+                <strong>{layout}</strong>
+                <span>{help}</span>
+              </button>
+            ))}
+          </div>
+          <h3>Group records by</h3>
+          <div className="dcChoices">
+            {['Status', 'Address family', 'Device type'].map((grouping) => (
+              <button
+                key={grouping}
+                aria-pressed={draft.grouping === grouping}
+                onClick={() => change({ ...draft, grouping })}
+              >
+                {grouping}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        {library && (
+          <>
+            <div className="profileRecap">
+              {draft.layout} · By {draft.grouping.toLowerCase()} · First {draft.limit} records
+            </div>
+            <div className="dcActions">
+              <button
+                className="primary"
+                disabled={busy || !valid || !!(overwrite && entry && same(entry, draft))}
+                onClick={saveNamed}
+              >
+                {overwrite ? 'Update profile' : entry ? 'Save as new profile' : 'Save profile'}
+              </button>
+            </div>
+            {message && <p role="status">{message}</p>}
+          </>
+        )}
+        <details open={!library}>
+          <summary>Preview a saved report (optional)</summary>
+          <label className="dcUpload">
+            <Icon name="files" />
+            Saved Nmap XML · {maxMiB} MiB max
+            <input
+              type="file"
+              disabled={busy}
+              accept=".xml"
+              onChange={(e) => preview(e.target.files?.[0])}
+            />
+          </label>
+          <p>Preview aggregate counts in this browser. Saving stores the profile only.</p>
+        </details>
         {records.length > 0 && (
           <div className="dcResult">
             <h3>
@@ -165,18 +295,13 @@ export function ReportProfile({
           <button
             disabled={busy}
             onClick={() => {
-              change(profile)
-              fail('')
+              choose(entry)
             }}
           >
             Discard changes
           </button>
-          <button
-            className="primary"
-            disabled={busy || JSON.stringify(profile) === JSON.stringify(draft)}
-            onClick={save}
-          >
-            Save report settings
+          <button className="primary" disabled={busy || same(profile, draft)} onClick={save}>
+            {library ? 'Use as default' : 'Save report settings'}
           </button>
         </div>
       </div>

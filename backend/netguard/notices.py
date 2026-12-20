@@ -212,13 +212,28 @@ def listing(item_id=None, action=None):
             }
 
 
+def trusted_origin():
+    """Both read-only streams share the same browser origin policy."""
+    return bool(request.origin) and request.origin in (
+        request.host_url.rstrip("/"),
+        os.environ.get("NG_UI_ORIGIN"),
+    )
+
+
+def finish_socket(ws):
+    # Werkzeug still owns a response writer for this upgraded socket. Close the
+    # write side after the final frame so no HTTP bytes reach the WebSocket.
+    with suppress(ConnectionClosed, OSError):
+        if ws.connected:
+            ws.close()
+    with suppress(OSError):
+        request.environ["werkzeug.socket"].shutdown(socket.SHUT_WR)
+
+
 @routes.route("/stream", websocket=True)
 def stream():
     """Never push resource data. Validate the cookie and origin at upgrade and expire dead sessions."""
-    if not request.origin or request.origin not in (
-        request.host_url.rstrip("/"),
-        os.environ.get("NG_UI_ORIGIN"),
-    ):
+    if not trusted_origin():
         return "", 403
     box = current_app.extensions["inbox"]
     ws = Server.accept(request.environ, ping_interval=15, max_message_size=256)
@@ -243,11 +258,5 @@ def stream():
     except (ConnectionClosed, OSError, storage.dbapi.Error):
         pass
     finally:
-        # Werkzeug still owns a response writer for this upgraded socket. Close the
-        # write side after the final frame so no HTTP bytes reach the WebSocket.
-        with suppress(ConnectionClosed, OSError):
-            if ws.connected:
-                ws.close()
-        with suppress(OSError):
-            request.environ["werkzeug.socket"].shutdown(socket.SHUT_WR)
+        finish_socket(ws)
     return ""

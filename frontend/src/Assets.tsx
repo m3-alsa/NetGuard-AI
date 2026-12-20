@@ -52,7 +52,7 @@ export type Model = {
   unlinked: string[]
 }
 type Props = {
-  target?: { tab: string; asset: string; status?: string; field?: string }
+  target?: { tab: string; asset: string; status?: string; field?: string; finding?: string }
   receipts: Receipt[]
   jobs: Engagement[]
   initial: string
@@ -131,7 +131,7 @@ function Inventory({ id, analyst, openTask, receipts, target }: { id: string } &
     ...emptyFilters,
     asset: target?.tab === 'Findings' ? target.asset : '',
   })
-  const [selectedCase, showCase] = useState('')
+  const [selectedCase, showCase] = useState(target?.finding || '')
   const [expanded, expand] = useState(false)
   const [status, group] = useState(target?.status || 'Confirmed')
   const [error, fail] = useState('')

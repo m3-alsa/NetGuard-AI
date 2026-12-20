@@ -184,7 +184,7 @@ export function Integrations() {
                   tell('')
                 }}
               >
-                {names[key]} preview
+                {key === 'nmap' ? 'Nmap profiles' : 'Nuclei preview'}
               </button>
             ))}
           </div>
@@ -195,6 +195,7 @@ export function Integrations() {
           ) : (
             profile && (
               <ReportProfile
+                library
                 key={settings.limit}
                 maxMiB={settings.limit}
                 profile={profile}

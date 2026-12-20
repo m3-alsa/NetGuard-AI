@@ -4,7 +4,10 @@ import { Assets, type Model } from './Assets'
 import { RecordPanel, type Receipt, type Run } from './Evidence'
 import type { Queue } from './Operations'
 import { Acceptance, Report } from './Report'
+import { ReviewPanel } from './ReviewPanel'
+import { stageOf as stageName, stageRank, stages, attentionTarget, reviewStats } from './reviewFlow'
 import './drafts.css'
+import './review-workspace.css'
 
 type Props = ComponentProps<typeof Assets> & { refresh: () => Promise<void> }
 type Note = { finding: string; text: string }
@@ -48,7 +51,8 @@ type Listing = { preview: Snapshot | null; history: Version[]; revision: string 
 type View = Listing & { shown: Snapshot; version?: Version; before?: Snapshot }
 const date = (v: string) => new Date(v).toLocaleString('en-GB')
 function jump(id: string) {
-  const node = document.getElementById(id)
+  const node =
+    document.getElementById(id) || (id.includes('/') ? document.getElementById('Findings') : null)
   if (node instanceof HTMLDetailsElement) node.open = true
   node?.scrollIntoView({ block: 'start' })
 }
@@ -97,32 +101,15 @@ function compare(before: Snapshot, after: Snapshot) {
 export function Drafts(props: Props) {
   const [stage, setStage] = useState('All')
   const [selected, select] = useState(props.initial === 'All' ? '' : props.initial)
-  const priority = (j: Props['jobs'][number]) =>
-    j.deliveryStatus === 'Under correction'
-      ? -1
-      : j.status === 'Closed'
-        ? 4
-        : j.draft?.accepted
-          ? 3
-          : !j.draft
-            ? 2
-            : Number(j.draft.returned !== props.analyst)
+  const [query, search] = useState('')
   const jobs = props.jobs
     .filter((j) => j.status === 'Active' || j.status === 'Closed')
-    .sort((a, b) => priority(a) - priority(b))
-  function stageName(j: Props['jobs'][number]) {
-    if (j.deliveryStatus === 'Under correction') return 'Under correction'
-    if (j.status === 'Closed') return 'Closed'
-    return !j.draft
-      ? 'In progress'
-      : j.draft.approved
-        ? 'Approved'
-        : j.draft.accepted
-          ? 'In editing'
-          : j.draft.returned
-            ? 'Returned'
-            : 'Awaiting review'
-  }
+    .sort((a, b) => stageRank(a, props.analyst) - stageRank(b, props.analyst))
+  const matches = jobs.filter(
+    (j) =>
+      (stage === 'All' || stageName(j) === stage) &&
+      [j.code, j.name, j.organization].some((t) => t.toLowerCase().includes(query.trim().toLowerCase())),
+  )
   const job = jobs.find((j) => j.id === selected) || (!selected ? jobs[0] : undefined)
   useEffect(() => {
     if (!selected && job) select(job.id)
@@ -161,22 +148,29 @@ export function Drafts(props: Props) {
         </select>
       </div>
       {!props.analyst && jobs.length > 0 && (
-        <details className="ibox">
+        <details className="ibox reviewQueue" open>
           <summary>Review queue · {jobs.length} assignments</summary>
-          <select aria-label="Review stage" value={stage} onChange={(e) => setStage(e.target.value)}>
-            {[
-              'All',
-              'Awaiting review',
-              'In editing',
-              'Returned',
-              'Approved',
-              'Under correction',
-              'Closed',
-              'In progress',
-            ].map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
+          <div className="bar">
+            <input
+              type="search"
+              aria-label="Search assignments"
+              placeholder="Search by client, code or name"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+            <select aria-label="Review stage" value={stage} onChange={(e) => setStage(e.target.value)}>
+              {['All', ...stages].map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+            <span role="status">
+              {matches.length} shown · {jobs.filter((j) => stageName(j) === 'Awaiting review').length}{' '}
+              awaiting review overall
+            </span>
+          </div>
+          {!matches.length && (
+            <p>No assignments match these filters. Your open assessment stays in view.</p>
+          )}
           <div className="scroll">
             <table>
               <thead>
@@ -187,19 +181,20 @@ export function Drafts(props: Props) {
                 </tr>
               </thead>
               <tbody>
-                {jobs
-                  .filter((j) => stage === 'All' || stageName(j) === stage)
-                  .map((j) => (
-                    <tr key={j.id}>
-                      <td>
-                        <button onClick={() => select(j.id)}>
-                          {j.code} · {j.name}
-                        </button>
-                      </td>
-                      <td>{j.draft?.number || '—'}</td>
-                      <td>{stageName(j)}</td>
-                    </tr>
-                  ))}
+                {matches.map((j) => (
+                  <tr key={j.id} aria-selected={j.id === job?.id}>
+                    <td>
+                      <button onClick={() => select(j.id)}>
+                        {j.code} · {j.name}
+                      </button>
+                      <small>{j.organization}</small>
+                    </td>
+                    <td>{j.draft ? 'v' + j.draft.number : '—'}</td>
+                    <td>
+                      <span className="reviewStage">{stageName(j)}</span>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -227,6 +222,8 @@ function Workspace(props: Props) {
   const [changesOnly, filter] = useState(false)
   const [target, edit] = useState<Props['target']>()
   const [receipt, inspect] = useState<Receipt>()
+  const [finding, review] = useState('')
+  const [citation, setCitation] = useState('')
   const seq = useRef(0)
   async function load(id?: string, section?: string) {
     const ticket = ++seq.current
@@ -249,6 +246,9 @@ function Workspace(props: Props) {
       if (!shown) throw Error('Version unavailable')
       if (seq.current === ticket) {
         set({ ...list, shown, version, before })
+        review('')
+        inspect(undefined)
+        setCitation('')
         filter(false)
         show(false)
         explain('')
@@ -277,7 +277,15 @@ function Workspace(props: Props) {
           className="primary"
           onClick={() => {
             edit(undefined)
-            void load(undefined, target.tab === 'Findings' ? 'Findings' : 'Assets')
+            void load(
+              undefined,
+              target.finding ||
+                (target.field
+                  ? 'field-' + target.field
+                  : target.tab === 'Findings'
+                    ? 'Findings'
+                    : 'Assets'),
+            )
           }}
         >
           Back to draft
@@ -304,6 +312,7 @@ function Workspace(props: Props) {
   const visible = (section: string, key: string) =>
     !changesOnly || changes.some((c) => c.section === section && c.key === key)
   const cases = Object.entries(inv.cases)
+  const stats = reviewStats(Object.values(inv.cases), warnings)
   const previousOnly = Object.keys(s.observations).filter((k) => !inv.cases[k])
   function observations(key: string) {
     const entries = s.observations[key] || []
@@ -413,6 +422,16 @@ function Workspace(props: Props) {
           )}
         />
       )}
+      <div className="reviewIndex" role="navigation" aria-label="Assessment sections">
+        <b>
+          {job.code} · {version ? 'v' + version.number : 'Preview'}
+        </b>
+        {sections.map((name) => (
+          <button key={name} aria-label={'Go to ' + name} onClick={() => jump(name)}>
+            {name}
+          </button>
+        ))}
+      </div>
       {decision && (
         <section className="ibox returned">
           <h2>
@@ -506,6 +525,19 @@ function Workspace(props: Props) {
             </button>
           ))}
         </div>
+        <div className="basisValues reviewCounts">
+          {[
+            [stats.confirmed, 'Confirmed'],
+            [stats.potential, 'Potential'],
+            [stats.gaps, 'Coverage gaps'],
+            [stats.conflicts, 'Conflicts'],
+          ].map(([num, label]) => (
+            <div key={label}>
+              {label}
+              <b>{num}</b>
+            </div>
+          ))}
+        </div>
         <p>
           {blockers.length} blockers · {warnings.length} warnings
         </p>
@@ -515,7 +547,7 @@ function Workspace(props: Props) {
             key={x}
             onClick={() => {
               filter(false)
-              requestAnimationFrame(() => jump(x.startsWith(job.code) ? x.split(' ')[0] : 'Coverage'))
+              requestAnimationFrame(() => jump(attentionTarget(x)))
             }}
           >
             {x}
@@ -529,17 +561,7 @@ function Workspace(props: Props) {
                 key={x}
                 onClick={() => {
                   filter(false)
-                  requestAnimationFrame(() =>
-                    jump(
-                      x.startsWith(job.code)
-                        ? x.split(' ')[0]
-                        : x.startsWith('T')
-                          ? 'Coverage'
-                          : x.includes('unresolved')
-                            ? 'Assets'
-                            : 'Findings',
-                    ),
-                  )
+                  requestAnimationFrame(() => jump(attentionTarget(x)))
                 }}
               >
                 {x}
@@ -578,7 +600,7 @@ function Workspace(props: Props) {
         {s.tasks
           .filter((t) => visible('Coverage', 'T' + t.number))
           .map((t) => (
-            <details key={t.id}>
+            <details key={t.id} id={'coverage-T' + t.number}>
               <summary>
                 T{t.number} · {t.name} · {t.status} · {t.operations.length} operations
               </summary>
@@ -679,7 +701,7 @@ function Workspace(props: Props) {
                 <p key={i}>Port {x.port} · Protocol missing</p>
               ))}
               {fields.map(([key, f]) => (
-                <details key={key}>
+                <details key={key} id={'field-' + key}>
                   <summary>
                     {key} ·{' '}
                     {f.choice?.value ||
@@ -731,6 +753,11 @@ function Workspace(props: Props) {
                   <strong>
                     {key} · {c.service || 'No service'}
                   </strong>
+                  {!analyst && version && (
+                    <button className="sourceBtn" onClick={() => review(key)}>
+                      Review sources
+                    </button>
+                  )}
                   <p>Observed severity · {c.severity || 'Unrated'}</p>
                   {cites(c.severitySources)}
                   <p>
@@ -753,7 +780,11 @@ function Workspace(props: Props) {
                     ))}
                   </div>
                   {writable && (
-                    <button onClick={() => edit({ tab: 'Findings', asset: c.asset, status: c.status })}>
+                    <button
+                      onClick={() =>
+                        edit({ tab: 'Findings', asset: c.asset, status: c.status, finding: key })
+                      }
+                    >
                       Review finding
                     </button>
                   )}
@@ -777,11 +808,45 @@ function Workspace(props: Props) {
         )}
       </section>
       <button onClick={() => jump('draft-top')}>Back to summary</button>
+      {version && finding && (
+        <ReviewPanel
+          snapshot={s}
+          version={version.number}
+          path={path + '/' + version.id}
+          finding={finding}
+          close={() => review('')}
+          inspect={(r, line) => {
+            inspect(r)
+            setCitation(line)
+          }}
+          note={
+            canReturn
+              ? () => {
+                  review('')
+                  annotate([...notes, { finding: version.id + ':' + finding, text: '' }])
+                  show(true)
+                }
+              : undefined
+          }
+        />
+      )}
       {receipt && (
         <RecordPanel
           row={receipts.find((r) => r.id === receipt.id) ?? receipt}
           analyst={analyst && props.jobs.some((j) => j.id === initial && j.status === 'Active')}
-          close={() => inspect(undefined)}
+          citation={citation}
+          contextLabel={
+            version
+              ? 'Current evidence record · Submitted v' +
+                version.number +
+                ' used reading #' +
+                (receipt.applied || '—')
+              : undefined
+          }
+          close={() => {
+            inspect(undefined)
+            setCitation('')
+          }}
           refresh={async () => {
             await refresh()
             await load(undefined, 'Evidence')
@@ -803,7 +868,12 @@ function Workspace(props: Props) {
             <>
               <label>
                 Return reason
-                <input placeholder="Clarify the evidence for the first finding" value={reason} maxLength={500} onChange={(e) => explain(e.target.value)} />
+                <input
+                  placeholder="Clarify the evidence for the first finding"
+                  value={reason}
+                  maxLength={500}
+                  onChange={(e) => explain(e.target.value)}
+                />
               </label>
               {cases.length > 0 && (
                 <>
@@ -833,7 +903,8 @@ function Workspace(props: Props) {
                         Note {i + 1}
                         <input
                           maxLength={500}
-                          placeholder="Include the source reference" value={n.text}
+                          placeholder="Include the source reference"
+                          value={n.text}
                           onChange={(e) =>
                             annotate(notes.map((v, j) => (i === j ? { ...v, text: e.target.value } : v)))
                           }

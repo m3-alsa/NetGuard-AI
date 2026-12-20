@@ -36,6 +36,10 @@ export function Acceptance({
   const [choices, set] = useState<Record<string, Judgment>>({})
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
+  const incomplete = Object.entries(snapshot.inventory.cases).filter(([key, c]) => {
+    const choice = choices[key]
+    return (c.analysis.conflict && !choice?.severity) || (choice && !choice.reason.trim())
+  })
   async function accept() {
     wait(true)
     try {
@@ -107,7 +111,8 @@ export function Acceptance({
                   Judgment reason
                   <input
                     maxLength={500}
-                    placeholder="State why this decision changed" value={choice.reason}
+                    placeholder="State why this decision changed"
+                    value={choice.reason}
                     onChange={(e) => update({ reason: e.target.value })}
                   />
                 </label>
@@ -117,7 +122,10 @@ export function Acceptance({
         )
       })}
       {error && <p role="alert">{error}</p>}
-      <button className="primary" disabled={busy} onClick={accept}>
+      {!!incomplete.length && (
+        <p role="status">Severity and reason required · {incomplete.map(([key]) => key).join(', ')}</p>
+      )}
+      <button className="primary" disabled={busy || !!incomplete.length} onClick={accept}>
         Confirm acceptance
       </button>
     </Dialog>
@@ -139,6 +147,7 @@ export function Report({
 }) {
   const path = 'engagements/' + id + '/report'
   const [state, set] = useState<State>()
+  const [mode, view] = useState('Split view')
   const [working, edit] = useState<Working>()
   const [reason, explain] = useState('')
   const [dialog, show] = useState(false)
@@ -178,7 +187,22 @@ export function Report({
       live = false
     }
   }, [path, needsRequest])
-  if (!state || !working) return <p role="status">{error || 'Loading report…'}</p>
+  const dirty = !!working && !!state && JSON.stringify(working) !== JSON.stringify(state.working)
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+  if (!state || !working)
+    return (
+      <p role="status" id="editor">
+        {error || 'Loading report…'}
+      </p>
+    )
   const { brand, approved, judgments } = state
   if (state.closed && !state.request)
     return (
@@ -187,7 +211,7 @@ export function Report({
         <a href={'/api/v1/' + path + '/document'}>Download approved Word</a>
       </section>
     )
-  const dirty = JSON.stringify(working) !== JSON.stringify(state.working)
+
   const findings = Object.entries(snapshot.inventory.cases)
   async function persist(approve: boolean) {
     wait(true)
@@ -264,7 +288,22 @@ export function Report({
       {state.blocked.length > 0 && <p role="alert">Evidence unavailable · {state.blocked.join(', ')}</p>}
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
-      <div className="inventoryGrid">
+      <div className="bar reportModes">
+        <div className="actions">
+          {['Edit only', 'Split view', 'Preview only'].map((m) => (
+            <button key={m} aria-pressed={mode === m} onClick={() => view(m)}>
+              {m}
+            </button>
+          ))}
+        </div>
+        <small>
+          {working.summary.length} / 4000 characters ·{' '}
+          {findings.filter(([key]) => working.recommendations[key]?.trim()).length} of {findings.length}{' '}
+          recommendations
+        </small>
+      </div>
+      {!working.summary.trim() && <p>Add an executive summary before approval.</p>}
+      <div className="inventoryGrid" data-view={mode}>
         <fieldset disabled={busy}>
           <label>
             Executive summary
@@ -319,7 +358,8 @@ export function Report({
                 <textarea
                   rows={3}
                   maxLength={1600}
-                  placeholder="Assign an owner and a review date" value={working.recommendations[key] || ''}
+                  placeholder="Assign an owner and a review date"
+                  value={working.recommendations[key] || ''}
                   onChange={(e) => recommendation(key, e.target.value)}
                 />
               </label>
@@ -339,7 +379,16 @@ export function Report({
             </strong>
             <p>{working.summary || 'Executive summary pending'}</p>
             <h3>Scope and coverage</h3>
+            <p>
+              {new Date(snapshot.job.start).toLocaleString('en-GB')} –{' '}
+              {new Date(snapshot.job.end).toLocaleString('en-GB')} · local time
+            </p>
             <p>{snapshot.job.scope}</p>
+            <p>Exclusions · {snapshot.job.exclusions || 'None recorded'}</p>
+            <p>
+              {snapshot.tasks.length} tasks · {Object.keys(snapshot.inventory.assets).length} assets ·{' '}
+              {findings.length} findings
+            </p>
             {snapshot.warnings.map((w) => (
               <p key={w}>{w}</p>
             ))}
@@ -361,9 +410,24 @@ export function Report({
               <div key={key}>
                 <h3>{key}</h3>
                 <p>
-                  {c.status} · {judgments[key]?.severity || c.severity || 'Unrated'}{' '}
-                  {judgments[key]?.priority || c.analysis.priority}
+                  {c.status} · {c.service || 'Unspecified service'} · Observed {c.severity || 'Unrated'}
                 </p>
+                <p>
+                  Reference · {c.analysis.reference?.source || 'Unavailable'} ·{' '}
+                  {c.analysis.reference?.severity || 'Unrated'} · Knowledge v
+                  {snapshot.inventory.knowledge.version}
+                </p>
+                {judgments[key] && (
+                  <p>
+                    Reviewer · {judgments[key].severity} · {judgments[key].reason}
+                  </p>
+                )}
+                {c.status === 'Confirmed' && (
+                  <p>Priority · {judgments[key]?.priority || c.analysis.priority || 'Unassigned'}</p>
+                )}
+                <small>
+                  Evidence · {c.sources.map((s) => s.number + ' L' + s.line).join(' · ') || 'No references'}
+                </small>
                 <p>{working.recommendations[key]}</p>
               </div>
             ))}
@@ -402,7 +466,12 @@ export function Report({
           {approved && (
             <label>
               Correction reason
-              <input placeholder="Correct the summary after review" value={reason} onChange={(e) => explain(e.target.value)} maxLength={500} />
+              <input
+                placeholder="Correct the summary after review"
+                value={reason}
+                onChange={(e) => explain(e.target.value)}
+                maxLength={500}
+              />
             </label>
           )}
           <button
@@ -453,7 +522,14 @@ export function Template() {
               <label key={key}>
                 {key[0].toUpperCase() + key.slice(1)}
                 <input
-                  placeholder={({organization:'Northwind University',header:'Assessment report',footer:'Confidential'})[key]} value={brand[key]}
+                  placeholder={
+                    {
+                      organization: 'Northwind University',
+                      header: 'Assessment report',
+                      footer: 'Confidential',
+                    }[key]
+                  }
+                  value={brand[key]}
                   maxLength={100}
                   onChange={(e) => set({ ...brand, [key]: e.target.value })}
                 />

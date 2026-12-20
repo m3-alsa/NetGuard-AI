@@ -20,6 +20,7 @@ INPUT = {
     "/catalog/readers": ("revision nmap nuclei limit", ""),
     "/catalog/import": ("filename raw source", "token"),
     "/catalog/profile": ("revision layout grouping limit", ""),
+    "/catalog/reader-profiles": ("name revision layout grouping limit", ""),
     "/login": ("username password", ""),
     "/password": ("current password", ""),
     "/preferences": ("light collapsed cards", ""),
@@ -67,6 +68,7 @@ OUTPUT = {
     "/catalog": "KEV records, import history, database statistics and offline report preferences",
     "/catalog/import": "Preview counts and rows, or confirmed revision",
     "/catalog/profile": "Saved offline report preferences",
+    "/catalog/reader-profiles": "Named offline report layouts or the saved revision",
     "/catalog/integrity": "Verified file count, invalid count and timestamp",
     "/login": "Signed-in identity, role, password change requirement and preferences",
     "/logout": "Session closed",
@@ -169,6 +171,31 @@ def permission(module, path, method):
 
 
 def field(name, path):
+    if path == "/catalog/reader-profiles":
+        if name == "revision":
+            return {
+                "type": "integer",
+                "minimum": 0,
+                "example": 0,
+                "description": "Zero to create, current revision to update",
+            }
+        if name == "name":
+            return {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "example": "Monthly inventory",
+            }
+    if path in {"/catalog/profile", "/catalog/reader-profiles"}:
+        if name == "limit":
+            return {"type": "integer", "minimum": 1, "maximum": 1000, "example": 100}
+        if name == "layout":
+            return {"type": "string", "enum": ["Summary", "Inventory", "Coverage"]}
+        if name == "grouping":
+            return {
+                "type": "string",
+                "enum": ["Status", "Address family", "Device type"],
+            }
     if (
         name in {"version", "edition", "step", "limit"}
         or (name == "revision" and path in ("/catalog/profile", "/catalog/readers"))
@@ -314,5 +341,8 @@ def description():
         "info": {"title": "NetGuard local API", "version": "1.0.0"},
         "servers": [{"url": "/api/v1"}],
         "paths": paths,
-        "x-events": {"notifications/stream": "refresh → GET /notifications"},
+        "x-events": {
+            "notifications/stream": "refresh → GET /notifications",
+            "tasks/{tid}/stream": "Assigned analyst only · task revision → GET /tasks",
+        },
     }

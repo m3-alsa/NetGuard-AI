@@ -113,6 +113,7 @@ function Comparison({ run, previous }: { run: Run; previous?: Run }) {
 }
 
 export function RecordPanel({
+  contextLabel,
   citation,
   row,
   analyst,
@@ -120,6 +121,7 @@ export function RecordPanel({
   close,
   refresh,
 }: {
+  contextLabel?:string
   citation?: string
   row: Receipt
   analyst: boolean
@@ -193,6 +195,7 @@ export function RecordPanel({
       }}
     >
       {error && <p role="alert">{error}</p>}
+      {contextLabel&&<p className="warning">{contextLabel}</p>}
       {!detail && !error && <p>Checking original…</p>}
       {detail && (
         <>
